@@ -1,0 +1,31 @@
+id,slug,name_en,name_si,name_ta,category
+1,maths,Mathematics,ගණිතය,கணிதம்,mathematics
+2,combined-maths,Combined Mathematics,සංයුක්ත ගණිතය,இணைந்த கணிதம்,mathematics
+3,science,Science,විද්‍යාව,விஞ்ஞானம்,science
+4,physics,Physics,භෞතික විද්‍යාව,பௌதிகவியல்,science
+5,chemistry,Chemistry,රසායන විද්‍යාව,இரசாயனவியல்,science
+6,biology,Biology,ජීව විද්‍යාව,உயிரியல்,science
+7,agriculture,Agriculture,කෘෂි විද්‍යාව,விவசாய விஞ்ஞானம்,science
+8,english,English,ඉංග්‍රීසි,ஆங்கிலம்,languages
+9,sinhala,Sinhala,සිංහල,சிங்களம்,languages
+10,tamil,Tamil,දෙමළ,தமிழ்,languages
+11,japanese,Japanese,ජපන්,ஜப்பானிய மொழி,languages
+12,korean,Korean,කොරියානු,கொரிய மொழி,languages
+13,french,French,ප්‍රංශ,பிரெஞ்சு,languages
+14,ict,ICT,තොරතුරු හා සන්නිවේදන තාක්ෂණය,தகவல் தொடர்பாடல் தொழில்நுட்பம்,technology
+15,programming,Programming,පරිගණක ක්‍රමලේඛනය,நிரலாக்கம்,technology
+16,engineering-technology,Engineering Technology,ඉංජිනේරු තාක්ෂණවේදය,பொறியியல் தொழில்நுட்பவியல்,technology
+17,science-for-technology,Science for Technology,තාක්ෂණවේදය සඳහා විද්‍යාව,தொழில்நுட்பவியலுக்கான விஞ்ஞானம்,technology
+18,accounting,Accounting,ගිණුම්කරණය,கணக்கீடு,commerce
+19,business-studies,Business Studies,ව්‍යාපාර අධ්‍යයනය,வணிகக் கல்வி,commerce
+20,economics,Economics,ආර්ථික විද්‍යාව,பொருளியல்,commerce
+21,history,History,ඉතිහාසය,வரலாறு,arts
+22,geography,Geography,භූගෝල විද්‍යාව,புவியியல்,arts
+23,political-science,Political Science,දේශපාලන විද්‍යාව,அரசியல் விஞ்ஞானம்,arts
+24,buddhism,Buddhism,බුද්ධ ධර්මය,பௌத்தம்,religion
+25,hinduism,Hinduism,හින්දු ධර්මය,இந்து சமயம்,religion
+26,islam,Islam,ඉස්ලාම් ධර්මය,இஸ்லாம்,religion
+27,christianity,Christianity,ක්‍රිස්තු ධර්මය,கிறிஸ்தவம்,religion
+28,art,Art,චිත්‍ර කලාව,சித்திரம்,aesthetics
+29,music,Music,සංගීතය,சங்கீதம்,aesthetics
+30,dancing,Dancing,නර්තනය,நடனம்,aesthetics

@@ -1,0 +1,10 @@
+.next
+node_modules
+package-lock.json
+playwright-report
+test-results
+supabase/.temp
+agent
+docs
+public/vendor
+public/geo

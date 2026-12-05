@@ -1,0 +1,9 @@
+id,slug,name_en,name_si,name_ta,sort
+1,primary,Primary (Grades 1-5),ප්‍රාථමික අංශය,ஆரம்பப் பிரிவு,10
+2,grade-5-scholarship,Grade 5 Scholarship,5 ශ්‍රේණිය ශිෂ්‍යත්ව විභාගය,தரம் 5 புலமைப்பரிசில்,20
+3,grade-6-9,Grades 6-9,6-9 ශ්‍රේණි,தரம் 6-9,30
+4,ol,O/L,අ.පො.ස. සාමාන්‍ය පෙළ,க.பொ.த. சாதாரண தரம்,40
+5,al,A/L,අ.පො.ස. උසස් පෙළ,க.பொ.த. உயர் தரம்,50
+6,london-ol,Cambridge / Edexcel O Level,ලන්ඩන් සාමාන්‍ය පෙළ,லண்டன் சாதாரண தரம்,60
+7,london-al,Cambridge / Edexcel A Level,ලන්ඩන් උසස් පෙළ,லண்டன் உயர் தரம்,70
+8,university,University and adult,විශ්වවිද්‍යාල සහ වැඩිහිටි,பல்கலைக்கழகம் மற்றும் வயது வந்தோர்,80

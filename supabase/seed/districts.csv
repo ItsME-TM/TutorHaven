@@ -1,0 +1,26 @@
+id,slug,name_en,name_si,name_ta,province,lat,lng
+1,colombo,Colombo,කොළඹ,கொழும்பு,Western,6.87,80.02
+2,gampaha,Gampaha,ගම්පහ,கம்பஹா,Western,7.08,80.05
+3,kalutara,Kalutara,කළුතර,களுத்துறை,Western,6.55,80.17
+4,kandy,Kandy,මහනුවර,கண்டி,Central,7.3,80.7
+5,matale,Matale,මාතලේ,மாத்தளை,Central,7.67,80.7
+6,nuwara-eliya,Nuwara Eliya,නුවරඑළිය,நுவரெலியா,Central,6.95,80.77
+7,galle,Galle,ගාල්ල,காலி,Southern,6.2,80.27
+8,matara,Matara,මාතර,மாத்தறை,Southern,6.08,80.53
+9,hambantota,Hambantota,හම්බන්තොට,அம்பாந்தோட்டை,Southern,6.27,81.07
+10,jaffna,Jaffna,යාපනය,யாழ்ப்பாணம்,Northern,9.66,80.08
+11,kilinochchi,Kilinochchi,කිලිනොච්චිය,கிளிநொச்சி,Northern,9.38,80.4
+12,mannar,Mannar,මන්නාරම,மன்னார்,Northern,8.87,80.05
+13,vavuniya,Vavuniya,වවුනියාව,வவுனியா,Northern,8.77,80.45
+14,mullaitivu,Mullaitivu,මුලතිව්,முல்லைத்தீவு,Northern,9.15,80.68
+15,batticaloa,Batticaloa,මඩකලපුව,மட்டக்களப்பு,Eastern,7.72,81.55
+16,ampara,Ampara,අම්පාර,அம்பாறை,Eastern,7.18,81.6
+17,trincomalee,Trincomalee,ත්‍රිකුණාමලය,திருகோணமலை,Eastern,8.55,81.05
+18,kurunegala,Kurunegala,කුරුණෑගල,குருணாகல்,North Western,7.6,80.3
+19,puttalam,Puttalam,පුත්තලම,புத்தளம்,North Western,8.05,79.95
+20,anuradhapura,Anuradhapura,අනුරාධපුරය,அனுராதபுரம்,North Central,8.32,80.5
+21,polonnaruwa,Polonnaruwa,පොළොන්නරුව,பொலன்னறுவை,North Central,7.95,81.05
+22,badulla,Badulla,බදුල්ල,பதுளை,Uva,6.95,81.1
+23,monaragala,Monaragala,මොණරාගල,மொனராகலை,Uva,6.75,81.32
+24,ratnapura,Ratnapura,රත්නපුර,இரத்தினபுரி,Sabaragamuwa,6.6,80.55
+25,kegalle,Kegalle,කෑගල්ල,கேகாலை,Sabaragamuwa,7.2,80.35
