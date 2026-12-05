@@ -85,61 +85,72 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
   breadcrumbs.push({ name: tutor.displayName, path: tutorPath(tutor.slug) });
 
   return (
-    <article className="flex flex-col gap-8 pb-20 md:pb-0">
+    <article className="flex flex-col gap-6 pb-20 md:pb-0">
       <JsonLd data={tutorSchema(tutor)} />
       <Breadcrumbs items={breadcrumbs} />
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start">
-        <TutorAvatar name={tutor.displayName} photoUrl={tutor.photoUrl} size={96} priority />
-        <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-            {tutor.displayName}
-            {subject && (
-              <span className="font-normal text-muted-foreground"> · {subject.nameEn} tutor</span>
-            )}
-          </h1>
-          <p className="text-lg">{tutor.headline}</p>
-          <p className="text-muted-foreground">{tutorSummary(tutor)}</p>
+      {/* Phones: small photo beside the name, details full width below.
+          Wider screens: bigger photo on the left, everything else beside it. */}
+      <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:items-start sm:gap-x-4">
+        <TutorAvatar
+          name={tutor.displayName}
+          photoUrl={tutor.photoUrl}
+          size={80}
+          priority
+          className="max-sm:size-14! max-sm:text-lg sm:row-span-4"
+        />
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl md:text-3xl">
+          {tutor.displayName}
+          {subject && (
+            <span className="font-normal text-muted-foreground"> · {subject.nameEn} tutor</span>
+          )}
+        </h1>
+        <p className={HEADER_DETAIL + " md:text-lg"}>{tutor.headline}</p>
+        <p className={HEADER_DETAIL + " text-muted-foreground"}>{tutorSummary(tutor)}</p>
+        <div className={HEADER_DETAIL}>
           <ContactButtons tutor={tutor} />
         </div>
       </header>
 
-      <Section title={`About ${tutor.displayName}`}>
-        <p className="leading-relaxed whitespace-pre-line">{tutor.bio}</p>
-        {tutor.qualifications && (
-          <p className="text-sm">
-            <span className="font-medium">Qualifications: </span>
-            {tutor.qualifications}
-          </p>
-        )}
-      </Section>
-
-      <Section title="Subjects and grades">
-        <SubjectsTable tutor={tutor} />
-      </Section>
-
-      <Section title="Class locations">
-        <LocationsList tutor={tutor} />
-      </Section>
-
-      <Section title="Fees and timetable">
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-          <dt className="font-medium">Fees</dt>
-          <dd>{formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr) ?? "Contact the tutor"}</dd>
-          <dt className="font-medium">Class types</dt>
-          <dd>{formatList(tutor.classTypes.map((type) => CLASS_TYPE_LABELS[type]))}</dd>
-          <dt className="font-medium">Medium</dt>
-          <dd>{formatMediums(tutor.mediums)}</dd>
-          {tutor.timetable && (
-            <>
-              <dt className="font-medium">Timetable</dt>
-              <dd className="whitespace-pre-line">{tutor.timetable}</dd>
-            </>
-          )}
-        </dl>
-      </Section>
-
-      <FaqSection faqs={tutorFaqs(tutor)} />
+      {/* Desktop: long reading on the left, quick facts in a side column that stays in view. */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex flex-col gap-6">
+          <Section title={`About ${tutor.displayName}`}>
+            <p className="leading-relaxed whitespace-pre-line">{tutor.bio}</p>
+            {tutor.qualifications && (
+              <p className="text-sm">
+                <span className="font-medium">Qualifications: </span>
+                {tutor.qualifications}
+              </p>
+            )}
+          </Section>
+          <Section title="Subjects and grades">
+            <SubjectsTable tutor={tutor} />
+          </Section>
+          <FaqSection faqs={tutorFaqs(tutor)} />
+        </div>
+        <aside className="flex flex-col gap-6 lg:sticky lg:top-20">
+          <Section title="Fees and timetable">
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+              <dt className="font-medium">Fees</dt>
+              <dd>{formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr) ?? "Contact the tutor"}</dd>
+              <dt className="font-medium">Class types</dt>
+              <dd>{formatList(tutor.classTypes.map((type) => CLASS_TYPE_LABELS[type]))}</dd>
+              <dt className="font-medium">Medium</dt>
+              <dd>{formatMediums(tutor.mediums)}</dd>
+              {tutor.timetable && (
+                <>
+                  <dt className="font-medium">Timetable</dt>
+                  <dd className="whitespace-pre-line">{tutor.timetable}</dd>
+                </>
+              )}
+            </dl>
+          </Section>
+          <Section title="Class locations">
+            <LocationsList tutor={tutor} />
+          </Section>
+        </aside>
+      </div>
 
       {relatedTutors.length > 0 && subject && firstLocation && (
         <Section title={`Other ${subject.nameEn} tutors near ${firstLocation.district.nameEn}`}>
@@ -167,7 +178,7 @@ function ShareRow({ tutor }: { tutor: Tutor }) {
   const shareText = `${tutor.displayName} – ${tutor.headline}
 ${absoluteUrl(tutorPath(tutor.slug))}`;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t pt-6">
+    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
       <span className="mr-1 text-sm text-muted-foreground">Share this profile:</span>
       <a
         href={whatsappShareHref(shareText)}
@@ -188,6 +199,9 @@ ${absoluteUrl(tutorPath(tutor.slug))}`;
     </div>
   );
 }
+
+/** Header lines under the name: full width on phones, beside the photo on wider screens. */
+const HEADER_DETAIL = "col-span-2 sm:col-span-1 sm:col-start-2";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -234,7 +248,7 @@ function LocationsList({ tutor }: { tutor: Tutor }) {
   return (
     <ul className="flex flex-col gap-2">
       {tutor.locations.map((item) => (
-        <li key={item.town.id} className="rounded-xl border px-4 py-3 text-sm">
+        <li key={item.town.id} className="rounded-xl border px-3 py-2 text-sm">
           <Link href={townPath(item.town.slug)} className="font-medium hover:underline">
             {item.town.nameEn}
           </Link>
@@ -248,7 +262,7 @@ function LocationsList({ tutor }: { tutor: Tutor }) {
         </li>
       ))}
       {tutor.classTypes.includes("online") && (
-        <li className="rounded-xl border px-4 py-3 text-sm">
+        <li className="rounded-xl border px-3 py-2 text-sm">
           <span className="font-medium">Online</span>
           <span className="block text-muted-foreground">
             Live classes for students anywhere in Sri Lanka

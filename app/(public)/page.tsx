@@ -15,10 +15,10 @@ import {
   listLiveTutors,
   listOnlineTutors,
 } from "@/lib/data";
-import { districtPath, MAP_PATH, ONLINE_PATH, subjectPath } from "@/lib/routes";
+import { districtPath, MAP_PATH, ONLINE_PATH, subjectPath, TOWNS_PATH } from "@/lib/routes";
 import { websiteSchema } from "@/lib/seo/json-ld";
 import { site } from "@/lib/site";
-import { CHIP, GLASS_CARD, INTERACTIVE_CARD, REVEAL, revealDelay } from "@/lib/ui-classes";
+import { CHIP, GLASS_CARD, REVEAL, revealDelay } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 
 const NEWEST_TUTOR_COUNT = 6;
@@ -56,109 +56,104 @@ export default async function HomePage() {
       (first, second) =>
         (subjectCountBySlug.get(second.slug) ?? 0) - (subjectCountBySlug.get(first.slug) ?? 0),
     );
-  const districtsWithTutors = districts.filter((district) =>
-    districtCountBySlug.has(district.slug),
-  );
+  // Busiest districts first, so the most useful links come first.
+  const districtsWithTutors = districts
+    .filter((district) => districtCountBySlug.has(district.slug))
+    .sort(
+      (first, second) =>
+        (districtCountBySlug.get(second.slug) ?? 0) - (districtCountBySlug.get(first.slug) ?? 0),
+    );
 
   return (
     <>
       <JsonLd data={websiteSchema()} />
 
-      <section className="flex flex-col gap-5 py-6 md:py-12">
-        <span
-          className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm text-primary ${REVEAL}`}
-        >
-          {allTutors.length} tutors · {districtsWithTutors.length} districts · online classes
-        </span>
-        <h1
-          className={`max-w-3xl text-4xl font-bold tracking-tight text-balance md:text-6xl ${REVEAL}`}
-          style={revealDelay(1)}
-        >
-          Find the right{" "}
-          <span className="bg-gradient-to-r from-primary to-chart-3 bg-clip-text text-transparent">
-            tuition class
-          </span>{" "}
-          near you
-        </h1>
-        <p className={`max-w-2xl text-lg text-muted-foreground ${REVEAL}`} style={revealDelay(2)}>
-          {site.tagline}. Search by subject, grade or town, then call or WhatsApp the tutor
-          directly.
-        </p>
-        <div className={REVEAL} style={revealDelay(3)}>
-          <SearchForm className="max-w-xl" />
-        </div>
-        <div className={`flex flex-wrap gap-3 ${REVEAL}`} style={revealDelay(4)}>
-          <Link href={MAP_PATH} className={cn(buttonVariants({ variant: "outline" }), "gap-2")}>
-            <MapIcon aria-hidden />
-            Open the tutor map
-          </Link>
-          <Link href={ONLINE_PATH} className={cn(buttonVariants({ variant: "outline" }), "gap-2")}>
-            <Wifi aria-hidden />
-            {onlineTutors.length} online tutors
-          </Link>
-        </div>
-      </section>
-
-      <section id="subjects" className="flex scroll-mt-20 flex-col gap-3">
-        <h2 className="text-xl font-semibold">Popular subjects</h2>
-        <ul className="flex flex-wrap gap-2">
-          {popularSubjects.map((subject, index) => (
-            <li key={subject.id} className={REVEAL} style={revealDelay(index)}>
-              <Link href={subjectPath(subject.slug)} className={CHIP}>
-                {subject.nameEn}
-                <span className="text-muted-foreground">
-                  {subjectCountBySlug.get(subject.slug)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section
         id="districts"
-        className="grid scroll-mt-20 items-start gap-8 md:grid-cols-[minmax(0,300px)_1fr]"
+        className="grid scroll-mt-20 items-start gap-6 md:grid-cols-[1fr_260px] md:gap-10 md:pt-4"
       >
-        <div className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold">Tutors by district</h2>
-          <DistrictMap districts={districts} countBySlug={districtCountBySlug} />
-        </div>
-        <div className="flex flex-col gap-3">
-          <h2 className="text-xl font-semibold md:invisible">Browse by district</h2>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {districts.map((district) => {
-              const count = districtCountBySlug.get(district.slug) ?? 0;
-              const label = (
-                <>
-                  <span className="font-medium">{district.nameEn}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {count === 0 ? "No tutors yet" : `${count} ${count === 1 ? "tutor" : "tutors"}`}
-                  </span>
-                </>
-              );
-              return (
-                <li key={district.id}>
-                  {count > 0 ? (
-                    <Link
-                      href={districtPath(district.slug)}
-                      className={cn(
-                        "flex flex-col px-3 py-2 text-sm",
-                        GLASS_CARD,
-                        INTERACTIVE_CARD,
-                      )}
-                    >
-                      {label}
-                    </Link>
-                  ) : (
-                    <div className="flex flex-col rounded-xl border border-dashed px-3 py-2 text-sm opacity-50">
-                      {label}
-                    </div>
-                  )}
+        <div className="flex flex-col gap-4">
+          <span
+            className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm text-primary ${REVEAL}`}
+          >
+            {allTutors.length} tutors · {districtsWithTutors.length} districts · online classes
+          </span>
+          <h1
+            className={`max-w-3xl text-3xl font-bold tracking-tight text-balance md:text-5xl ${REVEAL}`}
+            style={revealDelay(1)}
+          >
+            Find the right{" "}
+            <span className="bg-gradient-to-r from-primary to-chart-3 bg-clip-text text-transparent">
+              tuition class
+            </span>{" "}
+            near you
+          </h1>
+          <p
+            className={`max-w-2xl text-muted-foreground md:text-lg ${REVEAL}`}
+            style={revealDelay(2)}
+          >
+            {site.tagline}. Search by subject, grade or town, then call or WhatsApp the tutor
+            directly.
+          </p>
+          <div className={REVEAL} style={revealDelay(3)}>
+            <SearchForm className="max-w-xl" />
+          </div>
+          <div className={`flex flex-wrap gap-3 ${REVEAL}`} style={revealDelay(4)}>
+            <Link href={MAP_PATH} className={cn(buttonVariants({ variant: "outline" }), "gap-2")}>
+              <MapIcon aria-hidden />
+              Open the tutor map
+            </Link>
+            <Link
+              href={ONLINE_PATH}
+              className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
+            >
+              <Wifi aria-hidden />
+              {onlineTutors.length} online tutors
+            </Link>
+          </div>
+          <section id="subjects" className="flex scroll-mt-20 flex-col gap-2 pt-2">
+            <h2 className="text-lg font-semibold">Popular subjects</h2>
+            <ul className="flex flex-wrap gap-2">
+              {popularSubjects.map((subject, index) => (
+                <li key={subject.id} className={REVEAL} style={revealDelay(index)}>
+                  <Link href={subjectPath(subject.slug)} className={CHIP}>
+                    {subject.nameEn}
+                    <span className="text-muted-foreground">
+                      {subjectCountBySlug.get(subject.slug)}
+                    </span>
+                  </Link>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h2 className="text-lg font-semibold">Tutors by district</h2>
+            <ul className="flex flex-wrap gap-2">
+              {districtsWithTutors.map((district, index) => (
+                <li key={district.id} className={REVEAL} style={revealDelay(index)}>
+                  <Link href={districtPath(district.slug)} className={CHIP}>
+                    {district.nameEn}
+                    <span className="text-muted-foreground">
+                      {districtCountBySlug.get(district.slug)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link href={TOWNS_PATH} className={CHIP}>
+                  All towns
+                </Link>
+              </li>
+            </ul>
+          </section>
         </div>
+        {/* The district map sits beside the hero on desktop; phones use the district links instead. */}
+        <DistrictMap
+          districts={districts}
+          countBySlug={districtCountBySlug}
+          className="max-md:hidden"
+        />
       </section>
 
       <section className="flex flex-col gap-3">
@@ -168,13 +163,13 @@ export default async function HomePage() {
 
       <section
         className={cn(
-          "flex flex-col items-start gap-3 p-6 md:flex-row md:items-center md:justify-between md:p-8",
+          "flex flex-col items-start gap-3 p-5 md:flex-row md:items-center md:justify-between md:p-6",
           GLASS_CARD,
           "border-primary/30 bg-gradient-to-br from-primary/15 to-card/70",
         )}
       >
         <div>
-          <h2 className="text-2xl font-semibold">Are you a tutor?</h2>
+          <h2 className="text-xl font-semibold">Are you a tutor?</h2>
           <p className="text-muted-foreground">
             Get a free profile that parents can find on Google and on the map.
           </p>

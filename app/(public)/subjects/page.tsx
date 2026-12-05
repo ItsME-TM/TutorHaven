@@ -34,7 +34,7 @@ export default async function SubjectsPage() {
   const groups = groupByCategory(subjects.filter((subject) => countBySlug.has(subject.slug)));
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6 md:gap-8">
       <Breadcrumbs
         items={[
           { name: "Home", path: "/" },
@@ -42,7 +42,7 @@ export default async function SubjectsPage() {
         ]}
       />
       <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Tuition subjects</h1>
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Tuition subjects</h1>
         <p className="max-w-3xl text-muted-foreground">
           Pick a subject to see tutors by town, grade and medium.
         </p>
@@ -52,7 +52,7 @@ export default async function SubjectsPage() {
         {groups.map((group, index) => (
           <section
             key={group.category}
-            className={cn("flex flex-col gap-3 p-5", GLASS_CARD, REVEAL)}
+            className={cn("flex flex-col gap-3 p-4", GLASS_CARD, REVEAL)}
             style={revealDelay(index)}
           >
             <h2 className="font-semibold text-primary">

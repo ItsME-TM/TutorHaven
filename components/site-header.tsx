@@ -14,7 +14,7 @@ const NAV_LINKS = [
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/70 backdrop-blur-md print:hidden">
-      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-3 px-4">
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4">
         <Link href="/" className="group flex items-center gap-2 font-semibold">
           <span className="flex size-7 items-center justify-center rounded-lg bg-primary/15 text-primary transition-transform duration-300 group-hover:rotate-[-8deg]">
             <GraduationCap className="size-4" aria-hidden />

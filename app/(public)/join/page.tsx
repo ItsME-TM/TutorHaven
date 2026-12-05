@@ -47,7 +47,7 @@ const STEPS = [
 
 export default function JoinPage() {
   return (
-    <div className="flex flex-col gap-12">
+    <div className="flex flex-col gap-6 md:gap-8">
       <Breadcrumbs
         items={[
           { name: "Home", path: "/" },
@@ -55,14 +55,14 @@ export default function JoinPage() {
         ]}
       />
 
-      <header className="flex flex-col gap-4">
+      <header className="flex flex-col gap-3">
         <span className="w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
           Free during launch
         </span>
-        <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-balance md:text-5xl">
+        <h1 className="max-w-2xl text-2xl font-bold tracking-tight text-balance md:text-4xl">
           Get more students for your tuition class
         </h1>
-        <p className={`max-w-2xl text-lg text-muted-foreground ${REVEAL}`}>
+        <p className={`max-w-2xl text-muted-foreground md:text-lg ${REVEAL}`}>
           Create a free profile that parents can find on Google and on our Sri Lanka tutor map. They
           contact you directly by phone or WhatsApp, with no commission and no middleman.
         </p>
@@ -90,7 +90,7 @@ export default function JoinPage() {
         {BENEFITS.map((benefit, index) => (
           <div
             key={benefit.title}
-            className={cn("flex gap-4 p-5", GLASS_CARD, INTERACTIVE_CARD, REVEAL)}
+            className={cn("flex gap-3 p-4", GLASS_CARD, INTERACTIVE_CARD, REVEAL)}
             style={revealDelay(index + 2)}
           >
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">

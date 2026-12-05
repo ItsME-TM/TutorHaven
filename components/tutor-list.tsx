@@ -2,7 +2,7 @@ import { TutorCard, TutorCardSkeleton } from "@/components/tutor-card";
 import type { Tutor } from "@/lib/data/types";
 import { REVEAL, revealDelay } from "@/lib/ui-classes";
 
-const LIST_GRID = "grid gap-3 md:grid-cols-2";
+const LIST_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
 
 export function TutorList({ tutors, emptyMessage }: { tutors: Tutor[]; emptyMessage?: string }) {
   if (tutors.length === 0) {

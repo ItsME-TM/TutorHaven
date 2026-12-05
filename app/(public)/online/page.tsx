@@ -26,7 +26,7 @@ export default async function OnlinePage() {
   const onlineSubjects = subjects.filter((subject) => countBySlug.has(subject.slug));
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6 md:gap-8">
       <JsonLd data={tutorListSchema(tutors)} />
       <Breadcrumbs
         items={[
@@ -38,7 +38,7 @@ export default async function OnlinePage() {
         <span className="flex size-10 items-center justify-center rounded-xl bg-primary/15 text-primary">
           <Wifi className="size-5" aria-hidden />
         </span>
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Online tuition classes</h1>
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Online tuition classes</h1>
         <p className={`max-w-3xl leading-relaxed text-muted-foreground ${REVEAL}`}>
           These tutors teach live online, so students anywhere in Sri Lanka can join. Pick a
           subject, read the profile, then call or WhatsApp the tutor to ask about the next class.

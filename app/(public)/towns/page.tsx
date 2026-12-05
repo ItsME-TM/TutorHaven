@@ -33,7 +33,7 @@ export default async function TownsPage() {
     .sort((first, second) => first.district.nameEn.localeCompare(second.district.nameEn));
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6 md:gap-8">
       <Breadcrumbs
         items={[
           { name: "Home", path: "/" },
@@ -41,17 +41,17 @@ export default async function TownsPage() {
         ]}
       />
       <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight md:text-4xl">Tuition classes by town</h1>
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Tuition classes by town</h1>
         <p className="max-w-3xl text-muted-foreground">
           Choose your town to see every subject taught there, or open a district for the wider area.
         </p>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {groups.map((group, index) => (
           <section
             key={group.district.id}
-            className={cn("flex flex-col gap-3 p-5", GLASS_CARD, REVEAL)}
+            className={cn("flex flex-col gap-3 p-4", GLASS_CARD, REVEAL)}
             style={revealDelay(index)}
           >
             <h2 className="flex items-baseline justify-between gap-2 font-semibold">

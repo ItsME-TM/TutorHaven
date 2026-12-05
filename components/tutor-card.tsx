@@ -14,9 +14,11 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
   const towns = townNames(tutor);
 
   return (
-    <article className={cn("group relative flex h-full gap-4 p-4", GLASS_CARD, INTERACTIVE_CARD)}>
-      <TutorAvatar name={tutor.displayName} photoUrl={tutor.photoUrl} size={56} />
-      <div className="flex min-w-0 flex-col gap-1.5">
+    <article
+      className={cn("group relative flex h-full gap-3 p-3 sm:p-4", GLASS_CARD, INTERACTIVE_CARD)}
+    >
+      <TutorAvatar name={tutor.displayName} photoUrl={tutor.photoUrl} size={48} />
+      <div className="flex min-w-0 flex-col gap-1">
         <h3 className="leading-tight font-semibold transition-colors group-hover:text-primary">
           {/* The whole card is clickable through this link's ::after overlay. */}
           <Link href={tutorPath(tutor.slug)} className="after:absolute after:inset-0">
@@ -25,7 +27,7 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
         </h3>
         <p className="line-clamp-2 text-sm text-muted-foreground">{tutor.headline}</p>
         <p className="text-sm">{formatList(describeSubjects(tutor))}</p>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           {towns.length > 0 && (
             <span className="flex items-center gap-1">
               <MapPin className="size-3.5" aria-hidden />
@@ -53,8 +55,8 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
 /** Same shape as TutorCard, shown while results load. */
 export function TutorCardSkeleton() {
   return (
-    <div className={cn("flex gap-4 p-4", GLASS_CARD)}>
-      <Skeleton className="size-14 shrink-0 rounded-full" />
+    <div className={cn("flex gap-3 p-3 sm:p-4", GLASS_CARD)}>
+      <Skeleton className="size-12 shrink-0 rounded-full" />
       <div className="flex flex-1 flex-col gap-2">
         <Skeleton className="h-4 w-2/5" />
         <Skeleton className="h-3 w-full" />

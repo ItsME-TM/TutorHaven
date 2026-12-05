@@ -108,7 +108,7 @@ export default async function SubjectPage({ params, searchParams }: PageProps<"/
         <DistrictMap
           districts={districts}
           countBySlug={countByDistrict}
-          className="max-w-[280px]"
+          className="mx-auto max-w-[260px] md:mx-0"
         />
       </section>
     </LandingPage>

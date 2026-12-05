@@ -12,7 +12,7 @@ export default function PublicLayout({ children }: LayoutProps<"/">) {
         </p>
       )}
       <SiteHeader />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 px-4 py-6 md:py-10">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-4 md:gap-8 md:py-6">
         {children}
       </main>
       <SiteFooter />

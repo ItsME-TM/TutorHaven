@@ -30,8 +30,8 @@ const LINK_GROUPS = [
 export function SiteFooter() {
   return (
     <footer className="mt-auto border-t bg-muted/30 print:hidden">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-10 text-sm text-muted-foreground">
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 text-sm text-muted-foreground">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           {LINK_GROUPS.map((group) => (
             <div key={group.title} className="flex flex-col gap-2">
               <p className="font-medium text-foreground">{group.title}</p>
@@ -47,7 +47,7 @@ export function SiteFooter() {
             </div>
           ))}
         </nav>
-        <div className="flex flex-col gap-1 border-t pt-6">
+        <div className="flex flex-col gap-1 border-t pt-4 text-xs">
           <p>{site.tagline}. Free for tutors during launch.</p>
           <p>
             {site.name} lists tutors but does not employ them or check their teaching. Contact:{" "}

@@ -39,14 +39,15 @@ type LandingPageProps = {
 export function LandingPage(props: LandingPageProps) {
   const { breadcrumbs, heading, subheading, topic, place, tutors, basePath, filters } = props;
   const { renderTutors, children, linkGroups = [] } = props;
+  const faqs = landingFaqs(topic, place, tutors);
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6 md:gap-8">
       <JsonLd data={tutorListSchema(tutors)} />
       <Breadcrumbs items={breadcrumbs} />
 
-      <header className="flex flex-col gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">{heading}</h1>
+      <header className="flex flex-col gap-2">
+        <h1 className="text-2xl font-bold tracking-tight text-balance md:text-3xl">{heading}</h1>
         {subheading && <p className="text-muted-foreground">{subheading}</p>}
         <p className={`max-w-3xl leading-relaxed ${REVEAL}`}>{landingIntro(topic, place)}</p>
         <p
@@ -71,27 +72,41 @@ export function LandingPage(props: LandingPageProps) {
         (renderTutors?.(tutors) ?? <TutorList tutors={tutors} />)
       )}
 
-      {children}
-
-      {linkGroups
-        .filter((group) => group.links.length > 0)
-        .map((group) => (
-          <section key={group.title} className="flex flex-col gap-3">
-            <h2 className="text-xl font-semibold">{group.title}</h2>
-            <ul className="flex flex-wrap gap-2">
-              {group.links.map((link) => (
-                <li key={link.href}>
-                  <Link href={link.href} className={CHIP}>
-                    {link.label}
-                    {link.note && <span className="text-muted-foreground">{link.note}</span>}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-
-      <FaqSection faqs={landingFaqs(topic, place, tutors)} />
+      {children ? (
+        // A mini map sits beside the links and FAQ instead of alone in a wide row.
+        <div className="grid items-start gap-6 md:grid-cols-[minmax(0,260px)_1fr]">
+          {children}
+          <div className="flex flex-col gap-6">
+            <LinkGroups groups={linkGroups} />
+            <FaqSection faqs={faqs} />
+          </div>
+        </div>
+      ) : (
+        <>
+          <LinkGroups groups={linkGroups} />
+          <FaqSection faqs={faqs} />
+        </>
+      )}
     </div>
   );
+}
+
+function LinkGroups({ groups }: { groups: { title: string; links: LinkItem[] }[] }) {
+  return groups
+    .filter((group) => group.links.length > 0)
+    .map((group) => (
+      <section key={group.title} className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">{group.title}</h2>
+        <ul className="flex flex-wrap gap-2">
+          {group.links.map((link) => (
+            <li key={link.href}>
+              <Link href={link.href} className={CHIP}>
+                {link.label}
+                {link.note && <span className="text-muted-foreground">{link.note}</span>}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ));
 }

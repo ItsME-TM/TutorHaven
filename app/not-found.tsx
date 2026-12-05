@@ -7,7 +7,7 @@ export default function NotFound() {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4">
         <NotFoundContent />
       </main>
       <SiteFooter />
