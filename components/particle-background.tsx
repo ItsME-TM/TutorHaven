@@ -9,6 +9,7 @@ import { useEffect, useRef } from "react";
  * - all particle data lives in typed arrays allocated once (no per-frame garbage)
  * - pauses while the tab is hidden; draws one still frame for "reduce motion" users
  * - particle count scales with screen area and is capped; pixel ratio capped at 2
+ * - phones and tablets animate at ~30 fps; Save-Data and low-memory devices get a still frame
  */
 
 const MAX_PARTICLES = 70;
@@ -19,6 +20,24 @@ const MAX_PIXEL_RATIO = 2;
 const MAX_FRAME_SECONDS = 0.05; // avoids a jump after the tab was in the background
 const PARTICLE_RGB = "13, 148, 136"; // teal, close to the theme primary
 const START_DELAY_MS = 300;
+const START_IDLE_TIMEOUT_MS = 2000;
+const TOUCH_FRAME_INTERVAL_MS = 1000 / 30;
+
+type DeviceHints = Navigator & {
+  connection?: { saveData?: boolean };
+  deviceMemory?: number;
+};
+
+/** Devices where an animation costs more than it adds: draw one still frame instead. */
+function prefersStillFrame(): boolean {
+  const hints = navigator as DeviceHints;
+  return (
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    hints.connection?.saveData === true ||
+    (hints.deviceMemory !== undefined && hints.deviceMemory <= 2) ||
+    (navigator.hardwareConcurrency !== undefined && navigator.hardwareConcurrency <= 2)
+  );
+}
 
 export function ParticleBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -30,7 +49,11 @@ export function ParticleBackground() {
       return;
     }
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = prefersStillFrame();
+    // Touch screens are mostly phones: half the frame rate keeps the main thread free for taps.
+    const frameInterval = window.matchMedia("(pointer: coarse)").matches
+      ? TOUCH_FRAME_INTERVAL_MS
+      : 0;
     const positionX = new Float32Array(MAX_PARTICLES);
     const positionY = new Float32Array(MAX_PARTICLES);
     const velocityX = new Float32Array(MAX_PARTICLES);
@@ -116,6 +139,10 @@ export function ParticleBackground() {
     }
 
     function tick(time: number) {
+      if (frameInterval > 0 && lastTime !== 0 && time - lastTime < frameInterval) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
       const seconds = lastTime === 0 ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
       lastTime = time;
       move(seconds);
@@ -155,7 +182,21 @@ export function ParticleBackground() {
       }, 150);
     }
 
+    // Start once the browser is idle after load, so the animation never competes
+    // with the page's first paint or first input.
+    let idleHandle = 0;
     const startTimer = window.setTimeout(() => {
+      if ("requestIdleCallback" in window) {
+        idleHandle = window.requestIdleCallback(begin, { timeout: START_IDLE_TIMEOUT_MS });
+      } else {
+        begin();
+      }
+    }, START_DELAY_MS);
+
+    function begin() {
+      if (!canvas) {
+        return;
+      }
       resize();
       canvas.dataset.ready = "true";
       if (reduceMotion) {
@@ -164,11 +205,14 @@ export function ParticleBackground() {
       }
       start();
       document.addEventListener("visibilitychange", handleVisibilityChange);
-    }, START_DELAY_MS);
+    }
     window.addEventListener("resize", handleResize);
 
     return () => {
       window.clearTimeout(startTimer);
+      if (idleHandle !== 0) {
+        window.cancelIdleCallback(idleHandle);
+      }
       window.clearTimeout(resizeTimer);
       stop();
       window.removeEventListener("resize", handleResize);

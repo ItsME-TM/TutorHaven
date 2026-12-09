@@ -1,6 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { updateTag } from "next/cache";
+import { after } from "next/server";
+import { pingIndexNow } from "@/lib/indexnow";
+import { tutorPath } from "@/lib/routes";
 import { completeness, missingForReview, type CompletenessInput } from "@/lib/completeness";
 import {
   TUTOR_COLUMNS,
@@ -64,8 +67,12 @@ export function tutorProgress(tutor: OwnTutor) {
   return { ...completeness(input), missing: missingForReview(input) };
 }
 
-/** Public pages that show this tutor refresh on their next visit. */
+/**
+ * Public pages that show this tutor refresh on their next visit, and Bing /
+ * Yandex are told the profile changed (IndexNow, after the response is sent).
+ */
 export function refreshPublicPages(slug: string) {
   updateTag("tutors");
   updateTag(`tutor:${slug}`);
+  after(() => pingIndexNow([tutorPath(slug)]));
 }

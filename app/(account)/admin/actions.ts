@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { updateTag } from "next/cache";
+import { refreshPublicPages } from "@/lib/tutor-account";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { approvalEmail, rejectionEmail, sendEmail, verificationEmail } from "@/lib/email";
@@ -62,8 +63,7 @@ async function loadTutor(session: Session, id: string) {
 }
 
 function refresh(slug: string) {
-  updateTag("tutors");
-  updateTag(`tutor:${slug}`);
+  refreshPublicPages(slug);
 }
 
 const uuid = z.uuid();

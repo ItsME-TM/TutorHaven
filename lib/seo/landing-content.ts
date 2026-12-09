@@ -1,5 +1,6 @@
 import type { Tutor } from "@/lib/data/types";
-import { MEDIUM_LABELS } from "@/lib/format";
+import { MEDIUM_LABELS, formatLkr } from "@/lib/format";
+import { feeStats, type FeeStats } from "./fees";
 import type { Faq } from "./tutor-content";
 import { teachesOnline } from "./tutor-content";
 
@@ -35,8 +36,26 @@ export function landingIntro(topic: string, place: string): string {
   );
 }
 
+/** "Typical fee: LKR 1,500 – 2,500 a month (median LKR 2,000, from 6 tutors)". */
+export function feeSentence(stats: FeeStats): string {
+  const range =
+    stats.low === stats.high
+      ? formatLkr(stats.low)
+      : `${formatLkr(stats.low)} – ${formatLkr(stats.high).replace("LKR ", "")}`;
+  return `${range} (median ${formatLkr(stats.median)}, from ${plural(stats.count, "tutor")} who list a fee)`;
+}
+
 export function landingFaqs(topic: string, place: string, tutors: Tutor[]): Faq[] {
   const onlineCount = tutors.filter(teachesOnline).length;
+  const fees = feeStats(tutors);
+  const feeFaq: Faq[] = fees
+    ? [
+        {
+          question: `How much do ${topic} classes cost in ${place}?`,
+          answer: `Most listed fees are ${feeSentence(fees)}. Fees depend on the grade, class size and whether the class is individual or group, so confirm with the tutor.`,
+        },
+      ]
+    : [];
   return [
     {
       question: `How many ${topic} tutors are listed in ${place}?`,
@@ -49,6 +68,7 @@ export function landingFaqs(topic: string, place: string, tutors: Tutor[]): Faq[
           ? `Yes. ${plural(onlineCount, "tutor")} on this page also teach${onlineCount === 1 ? "es" : ""} online.`
           : `None of the tutors on this page list online classes yet. Contact a tutor to ask about online lessons.`,
     },
+    ...feeFaq,
     {
       question: `How do I contact a tutor?`,
       answer: `Open a tutor's profile and tap Call or WhatsApp. You contact the tutor directly; there is no booking fee.`,

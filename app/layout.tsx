@@ -16,6 +16,9 @@ export const metadata: Metadata = {
     locale: site.defaultLocale.replace("-", "_"),
     type: "website",
   },
+  // X / Twitter falls back to the og:image tags for the picture.
+  twitter: { card: "summary_large_image" },
+  formatDetection: { telephone: false, address: false, email: false },
 };
 
 // Matches the --background token so the mobile browser bar blends in.

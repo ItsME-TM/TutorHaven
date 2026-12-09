@@ -4,11 +4,14 @@ import { buttonVariants } from "@/components/ui/button";
 import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
+// `hide` keeps the bar on one line: phones show Subjects, Map and Search only.
 const NAV_LINKS = [
-  { label: "Subjects", href: "/subjects", hideOnPhone: false },
-  { label: "Map", href: "/map", hideOnPhone: false },
-  { label: "Online", href: "/online", hideOnPhone: true },
-  { label: "Search", href: "/search", hideOnPhone: false },
+  { label: "Subjects", href: "/subjects", hide: "" },
+  { label: "Exams", href: "/exams", hide: "max-md:hidden" },
+  { label: "Map", href: "/map", hide: "" },
+  { label: "Online", href: "/online", hide: "max-sm:hidden" },
+  { label: "Guides", href: "/guides", hide: "max-lg:hidden" },
+  { label: "Search", href: "/search", hide: "" },
 ];
 
 export function SiteHeader() {
@@ -29,10 +32,7 @@ export function SiteHeader() {
             <Link
               key={link.href}
               href={link.href}
-              className={cn(
-                "transition-colors hover:text-foreground",
-                link.hideOnPhone && "max-sm:hidden",
-              )}
+              className={cn("transition-colors hover:text-foreground", link.hide)}
             >
               {link.label}
             </Link>

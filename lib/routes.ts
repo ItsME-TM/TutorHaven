@@ -64,6 +64,33 @@ export function districtPath(districtSlug: string): string {
   return `/district/${districtSlug}`;
 }
 
+export const EXAMS_PATH = "/exams";
+
+export function examPath(levelSlug: string): string {
+  return `${EXAMS_PATH}/${levelSlug}`;
+}
+
+export function examTownPath(levelSlug: string, townSlug: string): string {
+  return `${examPath(levelSlug)}/${townSlug}`;
+}
+
+export const MEDIUM_PATH = "/medium";
+
+export function mediumPath(mediumSlug: string): string {
+  return `${MEDIUM_PATH}/${mediumSlug}`;
+}
+
+export function mediumSubjectPath(mediumSlug: string, subjectSlug: string): string {
+  return `${mediumPath(mediumSlug)}${subjectPath(subjectSlug)}`;
+}
+
+export const FEES_PATH = "/tuition-fees";
+export const GUIDES_PATH = "/guides";
+
+export function guidePath(guideSlug: string): string {
+  return `${GUIDES_PATH}/${guideSlug}`;
+}
+
 export function searchPath(query: string): string {
   return `/search?q=${encodeURIComponent(query)}`;
 }

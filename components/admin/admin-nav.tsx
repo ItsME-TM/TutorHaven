@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/admin/verification", label: "Verification" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/taxonomy", label: "Subjects & towns" },
+  { href: "/admin/search-demand", label: "Search demand" },
   { href: "/admin/audit", label: "Audit log" },
 ];
 

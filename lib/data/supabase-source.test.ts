@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { tutorRecordFromRows, type TutorLocationRow, type TutorRow } from "./supabase-source";
+import {
+  parseTutorFaqs,
+  tutorRecordFromRows,
+  type TutorLocationRow,
+  type TutorRow,
+} from "./supabase-source";
 
 const ROW: TutorRow = {
   id: "t1",
@@ -25,6 +30,7 @@ const ROW: TutorRow = {
   published_at: "2026-12-01T00:00:00Z",
   updated_at: "2026-12-02T00:00:00Z",
   verified_at: null,
+  faqs: [{ question: "Q?", answer: "A." }, { question: "", answer: "dropped" }, "junk"],
 };
 
 const location = (overrides: Partial<TutorLocationRow>): TutorLocationRow => ({
@@ -95,5 +101,16 @@ describe("tutorRecordFromRows", () => {
     expect(record.reviews.map((item) => item.id)).toEqual(["r3", "r1"]);
     expect(record.reviews[0]).not.toHaveProperty("reviewer_contact");
     expect(record.verifiedAt).toBe("2026-12-05T00:00:00Z");
+  });
+});
+
+describe("parseTutorFaqs", () => {
+  it("keeps only complete question and answer pairs", () => {
+    expect(tutorRecordFromRows(ROW, [], []).faqs).toEqual([{ question: "Q?", answer: "A." }]);
+  });
+
+  it("returns an empty list for anything that is not an array", () => {
+    expect(parseTutorFaqs(null)).toEqual([]);
+    expect(parseTutorFaqs({ question: "Q", answer: "A" })).toEqual([]);
   });
 });

@@ -6,18 +6,22 @@ Without Supabase settings the site runs in **demo mode** with fake sample tutors
 
 ## What is in the app
 
-| Area             | Paths                                                                                                                                     | Notes                                                                                                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public SEO pages | `/`, `/tutor/[slug]`, `/[subject]-tuition/[town]/[level]`, `/tuition-in/[town]`, `/district/[district]`, `/online/...`, `/map`, `/search` | Cached Server Components, revalidated with cache tags when tutors or admins save                                                                                        |
-| Sign-in          | `/login`, `/auth/callback`                                                                                                                | Google and email magic link (`@supabase/ssr`)                                                                                                                           |
-| Tutor dashboard  | `/dashboard`, `/dashboard/profile/{basics,subjects,classes,photo}`, `/dashboard/delete`                                                   | 4-step profile wizard, photo upload (resized to WebP in the browser), completeness score with tips, send for review, 30-day stats, share kit with QR, delete account    |
-| Admin            | `/admin`, `/admin/tutors`, `/admin/reports`, `/admin/taxonomy`, `/admin/audit`                                                            | Review queue, approve / reject with reason / suspend / restore, recheck list for edited live profiles, reports, add subjects and towns, audit log                       |
-| Tracking         | `/api/track`                                                                                                                              | Profile views (1x1 image) and Call / WhatsApp taps (`<a ping>`), no client JavaScript                                                                                   |
-| Reports          | `/tutor/[slug]/report`                                                                                                                    | "Report this profile" form; 3 open reports hide a profile automatically                                                                                                 |
-| Messages         | `/tutor/[slug]/message`, `/dashboard/enquiries`                                                                                           | Parents send a message from a profile; the tutor gets an email (with Resend) and an inbox with WhatsApp / call / email reply buttons and new, replied, archived folders |
-| Reviews          | `/tutor/[slug]/review`, `/admin/reviews`                                                                                                  | 1 to 5 star reviews, shown only after an admin approves them; average rating on profiles and cards, plus `AggregateRating` JSON-LD                                      |
-| Verified badge   | `/dashboard/verification`, `/admin/verification`                                                                                          | Tutors upload a certificate to a private bucket; an admin opens it with a 10-minute signed link and approves, which shows a "Verified" badge                            |
-| Spam protection  | report, message and review forms                                                                                                          | Honeypot, hourly limit per visitor (salted daily IP hash, never the raw IP), links and rude words refused, optional Cloudflare Turnstile                                |
+| Area                        | Paths                                                                                                                                                       | Notes                                                                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public SEO pages            | `/`, `/tutor/[slug]`, `/[subject]-tuition/[town]/[level]`, `/tuition-in/[town]`, `/district/[district]`, `/online/...`, `/map`, `/search`                   | Cached Server Components, revalidated with cache tags when tutors or admins save                                                                                        |
+| Sign-in                     | `/login`, `/auth/callback`                                                                                                                                  | Google and email magic link (`@supabase/ssr`)                                                                                                                           |
+| Tutor dashboard             | `/dashboard`, `/dashboard/profile/{basics,subjects,classes,photo}`, `/dashboard/delete`                                                                     | 4-step profile wizard, photo upload (resized to WebP in the browser), completeness score with tips, send for review, 30-day stats, share kit with QR, delete account    |
+| Admin                       | `/admin`, `/admin/tutors`, `/admin/reports`, `/admin/taxonomy`, `/admin/audit`                                                                              | Review queue, approve / reject with reason / suspend / restore, recheck list for edited live profiles, reports, add subjects and towns, audit log                       |
+| Tracking                    | `/api/track`                                                                                                                                                | Profile views (1x1 image) and Call / WhatsApp taps (`<a ping>`), no client JavaScript                                                                                   |
+| Reports                     | `/tutor/[slug]/report`                                                                                                                                      | "Report this profile" form; 3 open reports hide a profile automatically                                                                                                 |
+| Messages                    | `/tutor/[slug]/message`, `/dashboard/enquiries`                                                                                                             | Parents send a message from a profile; the tutor gets an email (with Resend) and an inbox with WhatsApp / call / email reply buttons and new, replied, archived folders |
+| Reviews                     | `/tutor/[slug]/review`, `/admin/reviews`                                                                                                                    | 1 to 5 star reviews, shown only after an admin approves them; average rating on profiles and cards, plus `AggregateRating` JSON-LD                                      |
+| Verified badge              | `/dashboard/verification`, `/admin/verification`                                                                                                            | Tutors upload a certificate to a private bucket; an admin opens it with a 10-minute signed link and approves, which shows a "Verified" badge                            |
+| SEO landing pages (round 3) | `/exams`, `/exams/[level]`, `/exams/[level]/[town]`, `/medium/[medium]`, `/medium/[medium]/[subject]-tuition`, `/tuition-fees`, `/guides`, `/guides/[slug]` | Exam and teaching-medium pages, typical fees from tutors' own listings, study guides with `Article` JSON-LD; short town pages also list tutors from nearby towns        |
+| Tutor FAQ                   | `/dashboard/profile/faqs`                                                                                                                                   | Tutors answer up to 6 parent questions; shown on the profile and in `FAQPage` JSON-LD; edits to a live profile flag it for recheck                                      |
+| Search demand               | `/admin/search-demand`                                                                                                                                      | What visitors searched in the last 30 days and how many tutors matched, to show which towns and subjects need tutors (query text only, no IP or user)                   |
+| Crawling                    | `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/manifest.webmanifest`, `/indexnow-key.txt`                                                                    | Sitemap index with pages, landing and tutor sitemaps (tutor photos included); filtered listing URLs send `X-Robots-Tag: noindex`; optional IndexNow pings               |
+| Spam protection             | report, message and review forms                                                                                                                            | Honeypot, hourly limit per visitor (salted daily IP hash, never the raw IP), links and rude words refused, optional Cloudflare Turnstile                                |
 
 ## Local development
 
@@ -59,9 +63,10 @@ Open SQL Editor and run these files in order, each as its own query:
 6. `supabase/migrations/20261210000200_reviews.sql`
 7. `supabase/migrations/20261210000300_verification.sql`
 8. `supabase/migrations/20261210000400_report_rate_limit.sql`
-9. `supabase/seed.sql` (25 districts, 57 towns, 30 subjects, 8 levels)
+9. `supabase/migrations/20261211000100_faqs_and_search_demand.sql`
+10. `supabase/seed.sql` (25 districts, 57 towns, 30 subjects, 8 levels)
 
-**Already ran the first migrations (round one)?** With the CLI, `npm run db:push` applies only the new files. In the SQL editor, run files 5 to 8 in order; do not run the seed again.
+**Already ran earlier migrations?** With the CLI, `npm run db:push` applies only the new files. In the SQL editor, run only the files you have not run yet, in order (round two added files 5 to 8, round three added file 9); do not run the seed again.
 
 Optional: run `supabase/tests/rls_checks.sql` to prove the security rules. It runs in a transaction that is rolled back, and ends with `All RLS checks passed`.
 
@@ -120,6 +125,7 @@ Set these in `.env.local` locally and in **Vercel > Project > Settings > Environ
 | `RESEND_API_KEY`, `EMAIL_FROM`                           | Optional                                   | Sends "profile approved / needs changes", "new message from a parent" and "verified / not verified" emails                                    |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional                                   | Cloudflare Turnstile on the report, message and review forms. Both must be set; without them the forms use only the honeypot and hourly limit |
 | `IP_HASH_SALT`                                           | Optional                                   | Any long random string. Salts the daily IP hash used for the hourly limit; falls back to the service-role key                                 |
+| `INDEXNOW_KEY`                                           | Optional                                   | Any 8 to 128 letters, digits or dashes (e.g. a UUID). When set, Bing and Yandex are pinged whenever a tutor profile changes; see below        |
 
 `NEXT_PUBLIC_*` values are baked in at build time, so redeploy after changing them.
 
@@ -140,6 +146,14 @@ Set these in `.env.local` locally and in **Vercel > Project > Settings > Environ
 6. Use **Write a review**, then approve it in `/admin/reviews`: the stars appear on the profile and cards.
 7. In `/dashboard/verification`, upload a PDF or photo, then approve it in `/admin/verification`: the Verified badge appears.
 8. Use **Report this profile** three times to see it hidden automatically, then restore it from `/admin`.
+
+## After launch: search engines
+
+1. **Google Search Console**: add the domain property, then under **Sitemaps** submit `https://<your-domain>/sitemap.xml`. It is a sitemap index that lists three child sitemaps (pages, landing pages, tutors), so you only submit one URL.
+2. **Bing Webmaster Tools**: import the site from Search Console (one click), or add it and submit the same sitemap URL.
+3. **IndexNow (optional)**: set `INDEXNOW_KEY` in Vercel and redeploy. Check `https://<your-domain>/indexnow-key.txt` shows the key. From then on every approval, suspension or edit of a live profile pings IndexNow, so Bing and Yandex recrawl the profile within minutes. Google does not use IndexNow; it reads the sitemap.
+4. **Housekeeping (monthly, or with pg_cron)**: `select public.prune_old_events(); select public.prune_search_demand();` keeps the tracking and search tables small.
+5. **Search demand**: check `/admin/search-demand` every week or two. Searches with no results are towns and subjects parents want but the site cannot serve yet: recruit tutors there first.
 
 ### Optional: Cloudflare Turnstile
 

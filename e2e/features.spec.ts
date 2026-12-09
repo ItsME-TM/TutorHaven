@@ -32,7 +32,10 @@ test("level page is indexable with 3+ tutors and 404s when empty", async ({ page
 
 test("online page lists online subjects", async ({ page }) => {
   await page.goto("/online");
-  await page.getByRole("link", { name: /^Physics/ }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Physics/ })
+    .click();
   await expect(page).toHaveURL(/\/online\/physics-tuition$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Online Physics Classes");
 });
@@ -49,11 +52,13 @@ test("robots.txt and sitemap.xml are served", async ({ request }) => {
   const robots = await request.get("/robots.txt");
   expect(await robots.text()).toContain("Disallow: /dashboard");
 
-  const sitemap = await request.get("/sitemap.xml");
-  const xml = await sitemap.text();
-  expect(xml).toContain("/tutor/");
-  expect(xml).toContain("/combined-maths-tuition/kandy/al");
-  expect(xml).not.toContain("pending-review-sample");
+  const index = await (await request.get("/sitemap.xml")).text();
+  expect(index).toContain("<sitemapindex");
+  const tutors = await (await request.get("/sitemaps/sitemap/tutors.xml")).text();
+  expect(tutors).toContain("/tutor/");
+  expect(tutors).not.toContain("pending-review-sample");
+  const landing = await (await request.get("/sitemaps/sitemap/landing.xml")).text();
+  expect(landing).toContain("/combined-maths-tuition/kandy/al");
 });
 
 test("hub pages, share kit and QR code are served; pending tutors stay hidden", async ({

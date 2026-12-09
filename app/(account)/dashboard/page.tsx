@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import {
   BadgeCheck,
   BarChart3,
+  CircleHelp,
   Eye,
   Inbox,
   Mail,
@@ -30,6 +31,7 @@ import { absoluteUrl, tutorPath, tutorQrPath, tutorReviewPath, tutorSharePath } 
 import { site } from "@/lib/site";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getOwnTutor, tutorProgress } from "@/lib/tutor-account";
+import { parseTutorFaqs } from "@/lib/data/supabase-source";
 import { cn } from "@/lib/utils";
 import { submitForReview, withdrawFromReview } from "./actions";
 
@@ -264,6 +266,21 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
               Ask for reviews on WhatsApp
             </a>
           )}
+        </Panel>
+
+        <Panel title="Questions parents ask">
+          <p className="text-sm text-muted-foreground">
+            {parseTutorFaqs(row.faqs).length === 0
+              ? "Answer common questions in your own words. They show on your profile and can appear in Google."
+              : `${parseTutorFaqs(row.faqs).length} questions answered on your profile.`}
+          </p>
+          <Link
+            href="/dashboard/profile/faqs"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+          >
+            <CircleHelp aria-hidden />
+            Edit questions
+          </Link>
         </Panel>
 
         {canUse(row, "verified_badge") && (

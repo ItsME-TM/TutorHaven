@@ -64,6 +64,9 @@ export type PublicReview = {
   createdAt: string;
 };
 
+/** A question and answer the tutor wrote for their own profile (max 6). */
+export type TutorFaq = { question: string; answer: string };
+
 /** A tutor row as stored (ids only), like `tutors` + `tutor_subjects` + `tutor_locations`. */
 export type TutorRecord = {
   id: string;
@@ -92,6 +95,8 @@ export type TutorRecord = {
   verifiedAt: string | null;
   /** Approved reviews only, newest first. */
   reviews: PublicReview[];
+  /** Tutor-written FAQ, shown on the profile and in FAQPage JSON-LD. */
+  faqs: TutorFaq[];
   subjects: { subjectId: number; levelId: number }[];
   locations: {
     townId: number;

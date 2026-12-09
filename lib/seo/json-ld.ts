@@ -49,7 +49,40 @@ export function tutorListSchema(tutors: Tutor[]): JsonLdObject {
   };
 }
 
-/** Person + (when the tutor has a named venue) an EducationalOrganization for the class. */
+/** A listing page: CollectionPage whose main entity is the list of tutors. */
+export function collectionPageSchema(page: {
+  name: string;
+  path: string;
+  description: string;
+  tutors: Tutor[];
+}): JsonLdObject {
+  const url = absoluteUrl(page.path);
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": url,
+    url,
+    name: page.name,
+    description: page.description,
+    isPartOf: { "@id": `${site.url}/#website` },
+    inLanguage: site.defaultLocale,
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: page.tutors.length,
+      itemListElement: page.tutors.map((tutor, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        url: absoluteUrl(tutorPath(tutor.slug)),
+        name: tutor.displayName,
+      })),
+    },
+  };
+}
+
+/**
+ * ProfilePage (with the tutor as its Person main entity) + (when the tutor has
+ * a named venue) an EducationalOrganization for the class.
+ */
 export function tutorSchema(tutor: Tutor): JsonLdObject[] {
   const url = absoluteUrl(tutorPath(tutor.slug));
   const sameAs = [tutor.facebookUrl, tutor.youtubeUrl].filter((link) => link !== null);
@@ -71,10 +104,23 @@ export function tutorSchema(tutor: Tutor): JsonLdObject[] {
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 
+  // Google's ProfilePage markup: the page is about one person.
+  const { "@context": _context, ...personNode } = person;
+  const profilePage: JsonLdObject = {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    "@id": url,
+    url,
+    isPartOf: { "@id": `${site.url}/#website` },
+    ...(tutor.publishedAt ? { dateCreated: tutor.publishedAt } : {}),
+    dateModified: tutor.updatedAt,
+    mainEntity: personNode,
+  };
+
   const reviewNode = tutorReviewSchema(tutor, url, subjects);
   const venue = tutor.locations.find((item) => item.venueName !== null);
   if (!venue) {
-    return reviewNode ? [person, reviewNode] : [person];
+    return reviewNode ? [profilePage, reviewNode] : [profilePage];
   }
 
   const priceRange = formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr);
@@ -95,7 +141,7 @@ export function tutorSchema(tutor: Tutor): JsonLdObject[] {
     },
     ...(priceRange ? { priceRange } : {}),
   };
-  return reviewNode ? [person, organization, reviewNode] : [person, organization];
+  return reviewNode ? [profilePage, organization, reviewNode] : [profilePage, organization];
 }
 
 /** Maximum reviews written into JSON-LD; the rating covers all of them. */
@@ -141,13 +187,19 @@ function tutorReviewSchema(tutor: Tutor, url: string, subjects: string[]): JsonL
   };
 }
 
+/** Logo used in Organization markup (app/icon.svg). */
+export const LOGO_PATH = "/icon.svg";
+
 export function websiteSchema(): JsonLdObject[] {
   return [
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
+      "@id": `${site.url}/#website`,
       name: site.name,
       url: site.url,
+      inLanguage: site.defaultLocale,
+      publisher: { "@id": `${site.url}/#organization` },
       potentialAction: {
         "@type": "SearchAction",
         target: `${site.url}${searchPath("")}{search_term_string}`,
@@ -157,9 +209,42 @@ export function websiteSchema(): JsonLdObject[] {
     {
       "@context": "https://schema.org",
       "@type": "Organization",
+      "@id": `${site.url}/#organization`,
       name: site.name,
       url: site.url,
+      logo: absoluteUrl(LOGO_PATH),
       email: site.contactEmail,
+      areaServed: { "@type": "Country", name: "Sri Lanka" },
     },
   ];
+}
+
+/** A guide article, published by the site itself. */
+export function articleSchema(article: {
+  title: string;
+  description: string;
+  path: string;
+  published: string;
+  updated: string;
+}): JsonLdObject {
+  const url = absoluteUrl(article.path);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "@id": `${url}#article`,
+    headline: article.title,
+    description: article.description,
+    url,
+    mainEntityOfPage: url,
+    datePublished: article.published,
+    dateModified: article.updated,
+    inLanguage: site.defaultLocale,
+    author: { "@type": "Organization", "@id": `${site.url}/#organization`, name: site.name },
+    publisher: {
+      "@type": "Organization",
+      "@id": `${site.url}/#organization`,
+      name: site.name,
+      logo: { "@type": "ImageObject", url: absoluteUrl(LOGO_PATH) },
+    },
+  };
 }
