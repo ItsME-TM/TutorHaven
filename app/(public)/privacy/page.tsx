@@ -26,6 +26,13 @@ export default function PrivacyPage() {
         never sent to us or stored. We count page views and taps on Call and WhatsApp buttons
         without identifying you, to show tutors how their profile performs.
       </p>
+      <p>
+        If you send a tutor a message, we store your name, contact details and message and pass them
+        to that tutor only, so they can reply. If you write a review, we show your name, rating and
+        review once our team approves it; your phone or email is only seen by our admins to check
+        the review is genuine. To stop abuse of these forms we keep a scrambled code made from your
+        internet address that changes every day, never the address itself.
+      </p>
       <h2>Tutors</h2>
       <ul>
         <li>
@@ -35,6 +42,11 @@ export default function PrivacyPage() {
         <li>
           <strong>Never shown:</strong> your home address and your sign-in email. The map uses your
           town&apos;s centre unless you choose to show a class venue.
+        </li>
+        <li>
+          <strong>Verification documents:</strong> certificates you upload for the Verified badge
+          are kept in private storage that only you and our admins can open, and are deleted with
+          your account.
         </li>
         <li>
           <strong>Why we hold it:</strong> to publish your profile, to check it is genuine, and to

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { updateTag } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { approvalEmail, rejectionEmail, sendEmail } from "@/lib/email";
+import { approvalEmail, rejectionEmail, sendEmail, verificationEmail } from "@/lib/email";
 import { absoluteUrl, tutorPath } from "@/lib/routes";
 import { formString } from "@/lib/validation/tutor";
 
@@ -214,4 +214,105 @@ export async function addTown(form: FormData) {
   await audit(session, "town_added", "town", value.slug);
   updateTag("taxonomy");
   redirect("/admin/taxonomy?added=town");
+}
+
+// ---------- Reviews ----------
+
+export async function setReviewStatus(form: FormData) {
+  const session = await adminSession();
+  const id = uuid.parse(formString(form, "id"));
+  const status = z.enum(["approved", "rejected", "pending"]).parse(formString(form, "status"));
+  const { data: review } = await session.supabase
+    .from("reviews")
+    .select("id, tutors(slug)")
+    .eq("id", id)
+    .maybeSingle<{ id: string; tutors: { slug: string } | null }>();
+  if (review) {
+    const { error } = await session.supabase
+      .from("reviews")
+      .update({ status, moderated_at: status === "pending" ? null : new Date().toISOString() })
+      .eq("id", id);
+    if (error) {
+      console.error("setReviewStatus", error.message);
+    } else {
+      await audit(session, `review:${status}`, "review", id);
+      if (review.tutors) refresh(review.tutors.slug);
+    }
+  }
+  back(form, "/admin/reviews");
+}
+
+// ---------- Verified badge ----------
+
+export async function decideVerification(form: FormData) {
+  const session = await adminSession();
+  const id = uuid.parse(formString(form, "id"));
+  const approve = formString(form, "decision") === "approve";
+  const note = formString(form, "note").trim().slice(0, 500);
+  if (!approve && !note) {
+    redirect("/admin/verification?error=note");
+  }
+
+  const { data: request } = await session.supabase
+    .from("verification_requests")
+    .select("id, tutor_id, status, tutors(slug, display_name, profiles(email))")
+    .eq("id", id)
+    .maybeSingle<{
+      id: string;
+      tutor_id: string;
+      status: string;
+      tutors: { slug: string; display_name: string; profiles: { email: string } | null } | null;
+    }>();
+  if (!request || request.status !== "pending" || !request.tutors) {
+    back(form, "/admin/verification");
+    return;
+  }
+
+  const decided = await session.supabase
+    .from("verification_requests")
+    .update({
+      status: approve ? "approved" : "rejected",
+      admin_note: note,
+      decided_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+  const verified = approve
+    ? await session.supabase
+        .from("tutors")
+        .update({ verified_at: new Date().toISOString() })
+        .eq("id", request.tutor_id)
+    : { error: null };
+  const error = decided.error ?? verified.error;
+  if (error) {
+    console.error("decideVerification", error.message);
+    redirect("/admin/verification?error=save");
+  }
+
+  await audit(
+    session,
+    approve ? "verified" : "verification_rejected",
+    "tutor",
+    request.tutor_id,
+    note,
+  );
+  refresh(request.tutors.slug);
+  const message = verificationEmail(request.tutors.display_name, approve, note);
+  await sendEmail(request.tutors.profiles?.email ?? "", message.subject, message.text);
+  back(form, "/admin/verification");
+}
+
+export async function revokeVerification(form: FormData) {
+  const session = await adminSession();
+  const id = uuid.parse(formString(form, "id"));
+  const tutor = await loadTutor(session, id);
+  if (tutor) {
+    const { error } = await session.supabase
+      .from("tutors")
+      .update({ verified_at: null })
+      .eq("id", id);
+    if (error) console.error("revokeVerification", error.message);
+    await audit(session, "verification_revoked", "tutor", id, formString(form, "note"));
+    refresh(tutor.slug);
+  }
+  back(form, `/admin/tutors/${id}`);
 }

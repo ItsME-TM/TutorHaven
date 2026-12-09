@@ -1,7 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BarChart3, Eye, MessageCircle, Pencil, Phone, QrCode, Shield } from "lucide-react";
+import {
+  BadgeCheck,
+  BarChart3,
+  Eye,
+  Inbox,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Phone,
+  QrCode,
+  Shield,
+  Star,
+} from "lucide-react";
+import { StarRating } from "@/components/star-rating";
+import { VerifiedBadge } from "@/components/verified-badge";
+import { ratingSummary } from "@/lib/reviews";
 import { ActionForm } from "@/components/dashboard/action-form";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
 import { WIZARD_STEPS } from "@/components/dashboard/wizard-steps";
@@ -11,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
 import { whatsappShareHref } from "@/lib/format";
 import { canUse } from "@/lib/plans";
-import { absoluteUrl, tutorPath, tutorQrPath, tutorSharePath } from "@/lib/routes";
+import { absoluteUrl, tutorPath, tutorQrPath, tutorReviewPath, tutorSharePath } from "@/lib/routes";
 import { site } from "@/lib/site";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getOwnTutor, tutorProgress } from "@/lib/tutor-account";
@@ -91,9 +106,25 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
   const status = STATUS[row.status] ?? STATUS.draft;
   const isLive = row.status === "live";
   const profileUrl = absoluteUrl(tutorPath(row.slug));
-  const { data: stats } = await supabase
-    .rpc("tutor_stats", { p_tutor_id: row.id, p_days: 30 })
-    .maybeSingle<{ views: number; calls: number; whatsapps: number }>();
+  const [{ data: stats }, newEnquiries, pendingVerification, { data: reviewRows }] =
+    await Promise.all([
+      supabase
+        .rpc("tutor_stats", { p_tutor_id: row.id, p_days: 30 })
+        .maybeSingle<{ views: number; calls: number; whatsapps: number; enquiries: number }>(),
+      supabase
+        .from("enquiries")
+        .select("id", { count: "exact", head: true })
+        .eq("tutor_id", row.id)
+        .eq("status", "new"),
+      supabase
+        .from("verification_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("tutor_id", row.id)
+        .eq("status", "pending"),
+      supabase.from("public_reviews").select("rating").eq("tutor_id", row.id),
+    ]);
+  const rating = ratingSummary((reviewRows ?? []) as { rating: number }[]);
+  const newMessageCount = newEnquiries.count ?? 0;
 
   return (
     <>
@@ -174,7 +205,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
 
       {canUse(row, "stats") && (
         <Panel title="Last 30 days">
-          <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
             <Stat icon={<Eye aria-hidden />} label="Profile views" value={stats?.views ?? 0} />
             <Stat icon={<Phone aria-hidden />} label="Call taps" value={stats?.calls ?? 0} />
             <Stat
@@ -182,6 +213,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
               label="WhatsApp taps"
               value={stats?.whatsapps ?? 0}
             />
+            <Stat icon={<Mail aria-hidden />} label="Messages" value={stats?.enquiries ?? 0} />
           </div>
           {!isLive && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -191,6 +223,72 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
           )}
         </Panel>
       )}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Messages">
+          <p className="text-sm text-muted-foreground">
+            {newMessageCount === 0
+              ? "No new messages from parents."
+              : `${newMessageCount} new ${newMessageCount === 1 ? "message" : "messages"} from parents.`}
+          </p>
+          <Link
+            href="/dashboard/enquiries"
+            className={cn(
+              buttonVariants({ variant: newMessageCount > 0 ? "default" : "outline", size: "sm" }),
+              "w-fit",
+            )}
+          >
+            <Inbox aria-hidden />
+            Open inbox
+          </Link>
+        </Panel>
+
+        <Panel title="Reviews">
+          {rating ? (
+            <StarRating summary={rating} className="text-sm" />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No reviews yet. Ask past students and parents to write one.
+            </p>
+          )}
+          {isLive && (
+            <a
+              href={whatsappShareHref(
+                `Please review my classes on ${site.name}: ${absoluteUrl(tutorReviewPath(row.slug))}`,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+            >
+              <Star aria-hidden />
+              Ask for reviews on WhatsApp
+            </a>
+          )}
+        </Panel>
+
+        {canUse(row, "verified_badge") && (
+          <Panel title="Verified badge">
+            {row.verified_at ? (
+              <VerifiedBadge className="w-fit" />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {(pendingVerification.count ?? 0) > 0
+                  ? "Your document is waiting for review."
+                  : "Upload a certificate to show parents your qualification was checked."}
+              </p>
+            )}
+            {!row.verified_at && (
+              <Link
+                href="/dashboard/verification"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+              >
+                <BadgeCheck aria-hidden />
+                {(pendingVerification.count ?? 0) > 0 ? "See status" : "Get verified"}
+              </Link>
+            )}
+          </Panel>
+        )}
+      </div>
 
       {isLive && canUse(row, "share_kit") && (
         <Panel title="Share kit">

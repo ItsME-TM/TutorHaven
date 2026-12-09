@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Languages, MapPin } from "lucide-react";
+import { StarRating } from "@/components/star-rating";
 import { TutorAvatar } from "@/components/tutor-avatar";
+import { VerifiedBadge } from "@/components/verified-badge";
+import { showVerifiedBadge } from "@/lib/badges";
+import { ratingSummary } from "@/lib/reviews";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Tutor } from "@/lib/data/types";
 import { formatFeeRange, formatList, formatMediums } from "@/lib/format";
@@ -12,6 +16,8 @@ import { cn } from "@/lib/utils";
 export function TutorCard({ tutor }: { tutor: Tutor }) {
   const fees = formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr);
   const towns = townNames(tutor);
+  const rating = ratingSummary(tutor.reviews);
+  const isVerified = showVerifiedBadge(tutor);
 
   return (
     <article
@@ -24,6 +30,7 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
           <Link href={tutorPath(tutor.slug)} className="after:absolute after:inset-0">
             {tutor.displayName}
           </Link>
+          {isVerified && <VerifiedBadge compact className="ml-1.5 align-middle" />}
         </h3>
         <p className="line-clamp-2 text-sm text-muted-foreground">{tutor.headline}</p>
         <p className="text-sm">{formatList(describeSubjects(tutor))}</p>
@@ -46,6 +53,7 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
             {formatMediums(tutor.mediums)}
           </span>
           {fees && <span className="text-primary/90">{fees}</span>}
+          {rating && <StarRating summary={rating} />}
         </div>
       </div>
     </article>

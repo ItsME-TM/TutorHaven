@@ -4,7 +4,13 @@ import { redirect } from "next/navigation";
 import { getSession, type Profile } from "@/lib/auth";
 import { CLASS_TYPES, MEDIUMS, type ClassType, type Medium } from "@/lib/data/types";
 import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
-import { PHOTO_BUCKET } from "@/lib/supabase/env";
+import { PHOTO_BUCKET, VERIFICATION_BUCKET } from "@/lib/supabase/env";
+import { z } from "zod";
+import {
+  ENQUIRY_STATUSES,
+  VERIFICATION_FILE_TYPES,
+  verificationSchema,
+} from "@/lib/validation/public-forms";
 import { getOwnTutor, refreshPublicPages, tutorProgress } from "@/lib/tutor-account";
 import {
   basicsSchema,
@@ -304,14 +310,16 @@ export async function deleteAccount(_state: ActionState, form: FormData): Promis
   const tutor = await getOwnTutor(supabase, user.id);
   const admin = adminClient();
   if (tutor) {
-    const { data: files } = await admin.storage.from(PHOTO_BUCKET).list(`tutors/${tutor.row.id}`);
-    if (files && files.length > 0) {
-      await admin.storage
-        .from(PHOTO_BUCKET)
-        .remove(files.map((file) => `tutors/${tutor.row.id}/${file.name}`));
+    for (const bucket of [PHOTO_BUCKET, VERIFICATION_BUCKET]) {
+      const folder = `tutors/${tutor.row.id}`;
+      const { data: files } = await admin.storage.from(bucket).list(folder);
+      if (files && files.length > 0) {
+        await admin.storage.from(bucket).remove(files.map((file) => `${folder}/${file.name}`));
+      }
     }
   }
-  // Cascades to profiles, tutors, subjects, locations, events and reports.
+  // Cascades to profiles, tutors, subjects, locations, events, reports,
+  // enquiries, reviews and verification requests.
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) {
     console.error("deleteAccount", error.message);
@@ -322,4 +330,92 @@ export async function deleteAccount(_state: ActionState, form: FormData): Promis
     refreshPublicPages(tutor.row.slug);
   }
   redirect("/?deleted=1");
+}
+
+// ---------- Enquiries inbox ----------
+
+const enquiryStatusForm = z.object({
+  id: z.uuid(),
+  status: z.enum(ENQUIRY_STATUSES),
+});
+
+/** Marks a message new, replied or archived. RLS + a column grant limit this to the owner and to the status column. */
+export async function setEnquiryStatus(form: FormData): Promise<void> {
+  const { supabase } = await ownTutorOrRedirect();
+  const parsed = enquiryStatusForm.safeParse({
+    id: formString(form, "id"),
+    status: formString(form, "status"),
+  });
+  if (parsed.success) {
+    const { error } = await supabase
+      .from("enquiries")
+      .update({ status: parsed.data.status })
+      .eq("id", parsed.data.id);
+    if (error) console.error("setEnquiryStatus", error.message);
+  }
+  const view = formString(form, "view");
+  redirect(
+    `/dashboard/enquiries${ENQUIRY_STATUSES.includes(view as never) ? `?view=${view}` : ""}`,
+  );
+}
+
+export async function deleteEnquiry(form: FormData): Promise<void> {
+  const { supabase } = await ownTutorOrRedirect();
+  const id = z.uuid().safeParse(formString(form, "id"));
+  if (id.success) {
+    const { error } = await supabase.from("enquiries").delete().eq("id", id.data);
+    if (error) console.error("deleteEnquiry", error.message);
+  }
+  redirect("/dashboard/enquiries?view=archived");
+}
+
+// ---------- Verified badge ----------
+
+/**
+ * Uploads a qualification document to the private verification-docs bucket
+ * (storage RLS: own folder only) and opens a request for an admin to check.
+ */
+export async function requestVerification(
+  _state: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const { supabase, tutor } = await ownTutorOrRedirect();
+  const file = form.get("document");
+  const parsed = verificationSchema.safeParse({
+    docKind: formString(form, "docKind"),
+    note: formString(form, "note"),
+    file: file instanceof File ? { size: file.size, type: file.type } : { size: 0, type: "" },
+  });
+  if (!parsed.success || !(file instanceof File)) {
+    return { errors: parsed.success ? ["Choose a file to upload"] : issueMessages(parsed.error) };
+  }
+  if (tutor.row.verified_at) {
+    return { errors: ["Your profile is already verified."] };
+  }
+
+  const extension = VERIFICATION_FILE_TYPES[file.type];
+  const docPath = `tutors/${tutor.row.id}/${parsed.data.docKind.replaceAll("_", "-")}-${Date.now()}.${extension}`;
+  const upload = await supabase.storage
+    .from(VERIFICATION_BUCKET)
+    .upload(docPath, file, { contentType: file.type, upsert: false });
+  if (upload.error) {
+    console.error("requestVerification upload", upload.error.message);
+    return { errors: ["Could not upload the file. Please try again."] };
+  }
+
+  const { error } = await supabase.from("verification_requests").insert({
+    tutor_id: tutor.row.id,
+    doc_path: docPath,
+    doc_kind: parsed.data.docKind,
+    note: parsed.data.note,
+  });
+  if (error) {
+    await supabase.storage.from(VERIFICATION_BUCKET).remove([docPath]);
+    if (error.code === "23505") {
+      return { errors: ["You already have a document waiting for review."] };
+    }
+    console.error("requestVerification", error.message);
+    return { errors: ["Could not send your request. Please try again."] };
+  }
+  redirect("/dashboard/verification?sent=1");
 }

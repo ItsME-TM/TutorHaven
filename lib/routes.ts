@@ -18,6 +18,14 @@ export function tutorReportPath(tutorSlug: string): string {
   return `${tutorPath(tutorSlug)}/report`;
 }
 
+export function tutorMessagePath(tutorSlug: string): string {
+  return `${tutorPath(tutorSlug)}/message`;
+}
+
+export function tutorReviewPath(tutorSlug: string): string {
+  return `${tutorPath(tutorSlug)}/review`;
+}
+
 export function tutorQrPath(tutorSlug: string): string {
   return `${tutorPath(tutorSlug)}/qr`;
 }

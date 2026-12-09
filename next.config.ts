@@ -11,6 +11,11 @@ const supabaseHost = (() => {
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  experimental: {
+    // Verification documents (up to 4 MB) are uploaded through a Server Action.
+    // Vercel caps request bodies at 4.5 MB.
+    serverActions: { bodySizeLimit: "4.5mb" },
+  },
   images: {
     remotePatterns: supabaseHost
       ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]

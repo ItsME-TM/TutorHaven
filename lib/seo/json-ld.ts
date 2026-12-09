@@ -1,5 +1,6 @@
 import type { Tutor } from "@/lib/data/types";
-import { MEDIUM_LABELS, formatFeeRange, toInternationalDigits } from "@/lib/format";
+import { MEDIUM_LABELS, formatFeeRange, formatList, toInternationalDigits } from "@/lib/format";
+import { ratingSummary } from "@/lib/reviews";
 import { absoluteUrl, searchPath, tutorPath } from "@/lib/routes";
 import { site } from "@/lib/site";
 import type { Faq } from "./tutor-content";
@@ -70,9 +71,10 @@ export function tutorSchema(tutor: Tutor): JsonLdObject[] {
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 
+  const reviewNode = tutorReviewSchema(tutor, url, subjects);
   const venue = tutor.locations.find((item) => item.venueName !== null);
   if (!venue) {
-    return [person];
+    return reviewNode ? [person, reviewNode] : [person];
   }
 
   const priceRange = formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr);
@@ -93,7 +95,50 @@ export function tutorSchema(tutor: Tutor): JsonLdObject[] {
     },
     ...(priceRange ? { priceRange } : {}),
   };
-  return [person, organization];
+  return reviewNode ? [person, organization, reviewNode] : [person, organization];
+}
+
+/** Maximum reviews written into JSON-LD; the rating covers all of them. */
+const JSON_LD_REVIEW_LIMIT = 5;
+
+/**
+ * Tuition as a Service with the tutor as provider, carrying the approved
+ * reviews (plan: AggregateRating only once real, moderated reviews exist).
+ */
+function tutorReviewSchema(tutor: Tutor, url: string, subjects: string[]): JsonLdObject | null {
+  const summary = ratingSummary(tutor.reviews);
+  if (!summary) {
+    return null;
+  }
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "@id": `${url}#tuition`,
+    name: `${formatList(subjects)} tuition by ${tutor.displayName}`,
+    serviceType: "Tuition",
+    url,
+    provider: { "@id": `${url}#person` },
+    areaServed: { "@type": "Country", name: "Sri Lanka" },
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: summary.average,
+      reviewCount: summary.count,
+      bestRating: 5,
+      worstRating: 1,
+    },
+    review: tutor.reviews.slice(0, JSON_LD_REVIEW_LIMIT).map((review) => ({
+      "@type": "Review",
+      author: { "@type": "Person", name: review.reviewerName },
+      datePublished: review.createdAt.slice(0, 10),
+      reviewBody: review.body,
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: review.rating,
+        bestRating: 5,
+        worstRating: 1,
+      },
+    })),
+  };
 }
 
 export function websiteSchema(): JsonLdObject[] {

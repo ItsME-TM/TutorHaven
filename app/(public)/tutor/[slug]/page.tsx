@@ -11,7 +11,12 @@ import { TutorAvatar } from "@/components/tutor-avatar";
 import { TutorList } from "@/components/tutor-list";
 import { getLiveTutorBySlug, getLiveTutorSlugs, getRelatedTutors } from "@/lib/data";
 import type { Tutor } from "@/lib/data/types";
-import { QrCode, Share2 } from "lucide-react";
+import { Mail, PenLine, QrCode, Share2 } from "lucide-react";
+import { ReviewList } from "@/components/review-list";
+import { StarRating } from "@/components/star-rating";
+import { VerifiedBadge } from "@/components/verified-badge";
+import { showVerifiedBadge } from "@/lib/badges";
+import { ratingSummary } from "@/lib/reviews";
 import { buttonVariants } from "@/components/ui/button";
 import {
   CLASS_TYPE_LABELS,
@@ -25,8 +30,10 @@ import {
   subjectPath,
   subjectTownPath,
   townPath,
+  tutorMessagePath,
   tutorPath,
   tutorReportPath,
+  tutorReviewPath,
   tutorSharePath,
 } from "@/lib/routes";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -90,6 +97,8 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
     }
   }
   breadcrumbs.push({ name: tutor.displayName, path: tutorPath(tutor.slug) });
+  const rating = ratingSummary(tutor.reviews);
+  const isVerified = showVerifiedBadge(tutor);
 
   return (
     <article className="flex flex-col gap-6 pb-20 md:pb-0">
@@ -112,10 +121,28 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
             <span className="font-normal text-muted-foreground"> · {subject.nameEn} tutor</span>
           )}
         </h1>
+        {(isVerified || rating) && (
+          <p className={HEADER_DETAIL + " flex flex-wrap items-center gap-2 text-sm"}>
+            {isVerified && <VerifiedBadge />}
+            {rating && (
+              <a href="#reviews" className="hover:underline">
+                <StarRating summary={rating} />
+              </a>
+            )}
+          </p>
+        )}
         <p className={HEADER_DETAIL + " md:text-lg"}>{tutor.headline}</p>
         <p className={HEADER_DETAIL + " text-muted-foreground"}>{tutorSummary(tutor)}</p>
-        <div className={HEADER_DETAIL}>
+        <div className={HEADER_DETAIL + " flex flex-col gap-2"}>
           <ContactButtons tutor={tutor} />
+          <Link
+            href={tutorMessagePath(tutor.slug)}
+            rel="nofollow"
+            className={cn(buttonVariants({ variant: "outline" }), "h-10 w-full gap-1.5 sm:w-fit")}
+          >
+            <Mail aria-hidden />
+            Send a message
+          </Link>
         </div>
       </header>
 
@@ -134,6 +161,7 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
           <Section title="Subjects and grades">
             <SubjectsTable tutor={tutor} />
           </Section>
+          <ReviewsSection tutor={tutor} />
           <FaqSection faqs={tutorFaqs(tutor)} />
         </div>
         <aside className="flex flex-col gap-6 lg:sticky lg:top-20">
@@ -194,6 +222,33 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
         />
       )}
     </article>
+  );
+}
+
+function ReviewsSection({ tutor }: { tutor: Tutor }) {
+  const rating = ratingSummary(tutor.reviews);
+  return (
+    <section id="reviews" className="flex scroll-mt-20 flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-xl font-semibold">Reviews</h2>
+        {rating && <StarRating summary={rating} className="text-sm" />}
+      </div>
+      {tutor.reviews.length > 0 ? (
+        <ReviewList reviews={tutor.reviews} />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          No reviews yet. Studied with {tutor.displayName}? Your review helps other parents.
+        </p>
+      )}
+      <Link
+        href={tutorReviewPath(tutor.slug)}
+        rel="nofollow"
+        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit gap-1.5")}
+      >
+        <PenLine aria-hidden />
+        Write a review
+      </Link>
+    </section>
   );
 }
 

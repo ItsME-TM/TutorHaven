@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tutorSchema } from "./json-ld";
 import type { Tutor } from "@/lib/data/types";
 import {
   describeSubjects,
@@ -68,6 +69,8 @@ const TUTOR: Tutor = {
   completeness: 90,
   publishedAt: "2026-11-18T08:00:00Z",
   updatedAt: "2026-12-01T09:00:00Z",
+  verifiedAt: null,
+  reviews: [],
   subjects: [
     { subject: CHEMISTRY, level: AL },
     { subject: CHEMISTRY, level: LONDON_AL },
@@ -110,5 +113,41 @@ describe("tutor content", () => {
     const onlineFaq = tutorFaqs(TUTOR)[0];
     expect(onlineFaq.question).toBe("Does Ayesha offer online classes?");
     expect(onlineFaq.answer).toMatch(/^Yes\./);
+  });
+});
+
+describe("tutorSchema reviews", () => {
+  it("adds no rating without approved reviews", () => {
+    expect(JSON.stringify(tutorSchema(TUTOR))).not.toContain("aggregateRating");
+  });
+
+  it("adds a Service with AggregateRating and the reviews", () => {
+    const nodes = tutorSchema({
+      ...TUTOR,
+      reviews: [
+        {
+          id: "r1",
+          reviewerName: "Kamal",
+          reviewerRelation: "parent",
+          rating: 5,
+          body: "Great classes",
+          createdAt: "2026-11-20T09:00:00Z",
+        },
+        {
+          id: "r2",
+          reviewerName: "Nila",
+          reviewerRelation: "student",
+          rating: 4,
+          body: "Clear lessons",
+          createdAt: "2026-11-10T09:00:00Z",
+        },
+      ],
+    });
+    const service = nodes.find((node) => node["@type"] === "Service");
+    expect(service?.aggregateRating).toMatchObject({ ratingValue: 4.5, reviewCount: 2 });
+    expect(service?.review).toHaveLength(2);
+    expect(service?.provider).toEqual({
+      "@id": "https://example.test/tutor/ayesha-fernando#person",
+    });
   });
 });

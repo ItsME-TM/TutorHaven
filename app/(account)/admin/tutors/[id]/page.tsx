@@ -15,6 +15,11 @@ import { tutorPath } from "@/lib/routes";
 import { isSupabaseConfigured, photoPublicUrl } from "@/lib/supabase/env";
 import type { ClassType, Medium } from "@/lib/data/types";
 import { ReportList } from "@/components/admin/report-list";
+import { ReviewModeration, type AdminReviewRow } from "@/components/admin/review-moderation";
+import { VerifiedBadge } from "@/components/verified-badge";
+import { Button } from "@/components/ui/button";
+import { revokeVerification } from "@/app/(account)/admin/actions";
+import { bioFlags } from "@/lib/moderation";
 
 export const metadata: Metadata = { title: "Admin: tutor" };
 
@@ -41,6 +46,7 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
     subjectsResult,
     locationsResult,
     reportsResult,
+    reviewsResult,
     stats,
     subjects,
     levels,
@@ -59,8 +65,13 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
       .eq("tutor_id", id)
       .order("created_at", { ascending: false }),
     supabase
+      .from("reviews")
+      .select("*")
+      .eq("tutor_id", id)
+      .order("created_at", { ascending: false }),
+    supabase
       .rpc("tutor_stats", { p_tutor_id: id, p_days: 30 })
-      .maybeSingle<{ views: number; calls: number; whatsapps: number }>(),
+      .maybeSingle<{ views: number; calls: number; whatsapps: number; enquiries: number }>(),
     getSubjects(),
     getLevels(),
     getTowns(),
@@ -72,6 +83,10 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
   const townName = new Map(towns.map((item) => [item.id, item.nameEn]));
   const back = `/admin/tutors/${id}`;
   const fees = formatFeeRange(tutor.fee_min_lkr, tutor.fee_max_lkr);
+  const flags = bioFlags(
+    `${tutor.headline}\n${tutor.bio}`,
+    [tutor.phone_public, tutor.whatsapp ?? ""].filter(Boolean),
+  );
 
   return (
     <>
@@ -88,6 +103,7 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{tutor.display_name}</h2>
               <StatusBadge status={tutor.status} />
+              {tutor.verified_at && <VerifiedBadge />}
             </div>
             <p className="text-sm text-muted-foreground">{tutor.headline}</p>
             <p className="text-xs text-muted-foreground">
@@ -140,7 +156,7 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
             <dt className="text-muted-foreground">Last 30 days</dt>
             <dd>
               {stats.data?.views ?? 0} views · {stats.data?.calls ?? 0} calls ·{" "}
-              {stats.data?.whatsapps ?? 0} WhatsApp
+              {stats.data?.whatsapps ?? 0} WhatsApp · {stats.data?.enquiries ?? 0} messages
             </dd>
           </dl>
           <h3 className="text-sm font-medium">Qualifications</h3>
@@ -149,6 +165,15 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
           <p className="text-sm whitespace-pre-line">{tutor.timetable || "–"}</p>
         </Panel>
         <Panel title="Bio">
+          {flags.length > 0 && (
+            <FormMessage>
+              <ul className="list-disc pl-4">
+                {flags.map((flag) => (
+                  <li key={flag}>{flag}</li>
+                ))}
+              </ul>
+            </FormMessage>
+          )}
           <p className="text-sm whitespace-pre-line">{tutor.bio || "–"}</p>
           <p className="text-xs text-muted-foreground">{tutor.bio.length} characters</p>
         </Panel>
@@ -175,6 +200,25 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
           </ul>
         </Panel>
       </div>
+
+      {tutor.verified_at && (
+        <Panel title="Verified badge">
+          <p className="text-sm text-muted-foreground">
+            Verified on {new Date(tutor.verified_at).toLocaleDateString("en-LK")}.
+          </p>
+          <form action={revokeVerification}>
+            <input type="hidden" name="id" value={tutor.id} />
+            <input type="hidden" name="back" value={back} />
+            <Button type="submit" size="sm" variant="outline">
+              Remove badge
+            </Button>
+          </form>
+        </Panel>
+      )}
+
+      <Panel title={`Reviews (${reviewsResult.data?.length ?? 0})`}>
+        <ReviewModeration reviews={(reviewsResult.data ?? []) as AdminReviewRow[]} back={back} />
+      </Panel>
 
       <Panel title={`Reports (${reportsResult.data?.length ?? 0})`}>
         <ReportList reports={reportsResult.data ?? []} back={back} />
