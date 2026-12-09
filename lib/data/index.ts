@@ -9,7 +9,9 @@ import {
   searchTokens,
 } from "./resolve";
 import { buildMapPoints } from "./map-points";
-import { loadTaxonomy, loadTutorRecords } from "./source";
+import { loadTaxonomy, loadTutorRecords, type Taxonomy } from "./source";
+import { fetchLiveTutorRecords, fetchTaxonomy } from "./supabase-source";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type {
   CountBySlug,
   District,
@@ -30,94 +32,117 @@ import type {
 const TAG_TAXONOMY = "taxonomy";
 const TAG_TUTORS = "tutors";
 
+/** Supabase when configured, otherwise the local CSV files. */
+async function taxonomy(): Promise<Taxonomy> {
+  return isSupabaseConfigured ? fetchTaxonomy() : loadTaxonomy();
+}
+
 // ---------- Taxonomy ----------
 
 export async function getDistricts(): Promise<District[]> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().districts;
+  return (await taxonomy()).districts;
 }
 
 export async function getTowns(): Promise<Town[]> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().towns;
+  return (await taxonomy()).towns;
 }
 
 export async function getSubjects(): Promise<Subject[]> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().subjects;
+  return (await taxonomy()).subjects;
 }
 
 export async function getLevels(): Promise<Level[]> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().levels;
+  return (await taxonomy()).levels;
 }
 
 export async function getDistrictBySlug(slug: string): Promise<District | null> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().districts.find((district) => district.slug === slug) ?? null;
+  return (await taxonomy()).districts.find((district) => district.slug === slug) ?? null;
 }
 
 export async function getTownBySlug(slug: string): Promise<Town | null> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().towns.find((town) => town.slug === slug) ?? null;
+  return (await taxonomy()).towns.find((town) => town.slug === slug) ?? null;
 }
 
 export async function getLevelBySlug(slug: string): Promise<Level | null> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().levels.find((level) => level.slug === slug) ?? null;
+  return (await taxonomy()).levels.find((level) => level.slug === slug) ?? null;
 }
 
 export async function getSubjectBySlug(slug: string): Promise<Subject | null> {
   cacheTag(TAG_TAXONOMY);
-  return loadTaxonomy().subjects.find((subject) => subject.slug === slug) ?? null;
+  return (await taxonomy()).subjects.find((subject) => subject.slug === slug) ?? null;
 }
 
 // ---------- Tutors (live only) ----------
 
 type LiveTutorIndex = { list: readonly Tutor[]; bySlug: Map<string, Tutor> };
 
-// Resolving every record is the expensive part, so do it once per server process.
-// The local seed never changes while running; the Supabase version will rely on
-// "use cache" + revalidateTag instead and drop this memo.
-let liveTutorIndex: LiveTutorIndex | null = null;
+// Local sample data never changes while running, so resolve it once per process.
+// With Supabase every exported function below is cached with "use cache" and
+// tagged, and the index is rebuilt whenever the "tutors" tag is revalidated.
+let localTutorIndex: LiveTutorIndex | null = null;
 
-function loadLiveTutorIndex(): LiveTutorIndex {
-  if (liveTutorIndex) {
-    return liveTutorIndex;
+function buildIndex(list: Tutor[]): LiveTutorIndex {
+  return { list, bySlug: new Map(list.map((tutor) => [tutor.slug, tutor])) };
+}
+
+async function loadLiveTutorIndex(): Promise<LiveTutorIndex> {
+  if (isSupabaseConfigured) {
+    return buildIndex(await listAllLiveTutors());
   }
-  const taxonomy = loadTaxonomy();
-  const list = loadTutorRecords()
-    .filter((record) => record.status === "live")
-    .map((record) => resolveTutor(record, taxonomy));
-  liveTutorIndex = { list, bySlug: new Map(list.map((tutor) => [tutor.slug, tutor])) };
-  return liveTutorIndex;
+  if (localTutorIndex) {
+    return localTutorIndex;
+  }
+  const local = loadTaxonomy();
+  localTutorIndex = buildIndex(
+    loadTutorRecords()
+      .filter((record) => record.status === "live")
+      .map((record) => resolveTutor(record, local)),
+  );
+  return localTutorIndex;
+}
+
+/** Every live tutor, resolved. Cached as one entry shared by the functions below. */
+export async function listAllLiveTutors(): Promise<Tutor[]> {
+  cacheTag(TAG_TUTORS);
+  if (!isSupabaseConfigured) {
+    return [...(await loadLiveTutorIndex()).list];
+  }
+  const [records, tax] = await Promise.all([fetchLiveTutorRecords(), fetchTaxonomy()]);
+  return records.map((record) => resolveTutor(record, tax));
 }
 
 /** Shared list: never sort or mutate it in place (copy first). */
-function loadLiveTutors(): readonly Tutor[] {
-  return loadLiveTutorIndex().list;
+async function loadLiveTutors(): Promise<readonly Tutor[]> {
+  return (await loadLiveTutorIndex()).list;
 }
 
 export async function getLiveTutorBySlug(slug: string): Promise<Tutor | null> {
   cacheTag(TAG_TUTORS, `tutor:${slug}`);
-  return loadLiveTutorIndex().bySlug.get(slug) ?? null;
+  return (await loadLiveTutorIndex()).bySlug.get(slug) ?? null;
 }
 
 export async function getLiveTutorSlugs(): Promise<string[]> {
   cacheTag(TAG_TUTORS);
-  return loadLiveTutors().map((tutor) => tutor.slug);
+  return (await loadLiveTutors()).map((tutor) => tutor.slug);
 }
 
 export async function listLiveTutors(filter: TutorFilter = {}): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
-  return loadLiveTutors()
+  return (await loadLiveTutors())
     .filter((tutor) => matchesFilter(tutor, filter))
     .sort(compareForListing);
 }
 
 export async function getNewestTutors(limit: number): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
-  return [...loadLiveTutors()]
+  return [...(await loadLiveTutors())]
     .sort((first, second) => (second.publishedAt ?? "").localeCompare(first.publishedAt ?? ""))
     .slice(0, limit);
 }
@@ -125,8 +150,8 @@ export async function getNewestTutors(limit: number): Promise<Tutor[]> {
 /** Other live tutors teaching the tutor's main subject in the same district. */
 export async function getRelatedTutors(slug: string, limit: number): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
-  const tutors = loadLiveTutors();
-  const tutor = loadLiveTutorIndex().bySlug.get(slug);
+  const tutors = await loadLiveTutors();
+  const tutor = (await loadLiveTutorIndex()).bySlug.get(slug);
   const mainSubject = tutor?.subjects[0]?.subject;
   const mainDistrict = tutor?.locations[0]?.district;
   if (!tutor || !mainSubject || !mainDistrict) {
@@ -145,7 +170,7 @@ export async function getRelatedTutors(slug: string, limit: number): Promise<Tut
 export async function searchLiveTutors(query: string): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
   const tokens = searchTokens(query);
-  return loadLiveTutors()
+  return (await loadLiveTutors())
     .filter((tutor) => matchesSearch(tutor, tokens))
     .sort(compareForListing);
 }
@@ -155,7 +180,7 @@ export async function searchLiveTutors(query: string): Promise<Tutor[]> {
 export async function countLiveTutorsByDistrict(): Promise<CountBySlug[]> {
   cacheTag(TAG_TUTORS);
   const counts = new Map<string, number>();
-  for (const tutor of loadLiveTutors()) {
+  for (const tutor of await loadLiveTutors()) {
     const districtSlugs = new Set(tutor.locations.map((item) => item.district.slug));
     for (const slug of districtSlugs) {
       counts.set(slug, (counts.get(slug) ?? 0) + 1);
@@ -167,7 +192,7 @@ export async function countLiveTutorsByDistrict(): Promise<CountBySlug[]> {
 export async function countLiveTutorsByTown(): Promise<CountBySlug[]> {
   cacheTag(TAG_TUTORS);
   const counts = new Map<string, number>();
-  for (const tutor of loadLiveTutors()) {
+  for (const tutor of await loadLiveTutors()) {
     const townSlugs = new Set(tutor.locations.map((item) => item.town.slug));
     for (const slug of townSlugs) {
       counts.set(slug, (counts.get(slug) ?? 0) + 1);
@@ -179,7 +204,7 @@ export async function countLiveTutorsByTown(): Promise<CountBySlug[]> {
 export async function countLiveTutorsBySubject(): Promise<CountBySlug[]> {
   cacheTag(TAG_TUTORS);
   const counts = new Map<string, number>();
-  for (const tutor of loadLiveTutors()) {
+  for (const tutor of await loadLiveTutors()) {
     const subjectSlugs = new Set(tutor.subjects.map((item) => item.subject.slug));
     for (const slug of subjectSlugs) {
       counts.set(slug, (counts.get(slug) ?? 0) + 1);
@@ -192,7 +217,7 @@ export async function countLiveTutorsBySubject(): Promise<CountBySlug[]> {
 export async function getSubjectTownPairs(): Promise<{ subject: string; town: string }[]> {
   cacheTag(TAG_TUTORS);
   const pairs = new Set<string>();
-  for (const tutor of loadLiveTutors()) {
+  for (const tutor of await loadLiveTutors()) {
     for (const subjectItem of tutor.subjects) {
       for (const locationItem of tutor.locations) {
         pairs.add(`${subjectItem.subject.slug}|${locationItem.town.slug}`);
@@ -211,7 +236,7 @@ export async function getSubjectTownLevelTriples(): Promise<
 > {
   cacheTag(TAG_TUTORS);
   const counts = new Map<string, number>();
-  for (const tutor of loadLiveTutors()) {
+  for (const tutor of await loadLiveTutors()) {
     const keys = new Set<string>();
     for (const subjectItem of tutor.subjects) {
       for (const locationItem of tutor.locations) {
@@ -233,7 +258,7 @@ export async function getSubjectTownLevelTriples(): Promise<
 /** Live tutors who teach online, optionally for one subject. */
 export async function listOnlineTutors(subjectId?: number): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
-  return loadLiveTutors()
+  return (await loadLiveTutors())
     .filter((tutor) => tutor.classTypes.includes("online"))
     .filter((tutor) => subjectId === undefined || matchesFilter(tutor, { subjectId }))
     .sort(compareForListing);
@@ -242,7 +267,7 @@ export async function listOnlineTutors(subjectId?: number): Promise<Tutor[]> {
 export async function countOnlineTutorsBySubject(): Promise<CountBySlug[]> {
   cacheTag(TAG_TUTORS);
   const counts = new Map<string, number>();
-  for (const tutor of loadLiveTutors()) {
+  for (const tutor of await loadLiveTutors()) {
     if (!tutor.classTypes.includes("online")) {
       continue;
     }
@@ -257,10 +282,13 @@ export async function countOnlineTutorsBySubject(): Promise<CountBySlug[]> {
 
 export async function getMapPoints(): Promise<MapPoint[]> {
   cacheTag(TAG_TUTORS);
-  return buildMapPoints(loadLiveTutors());
+  return buildMapPoints(await loadLiveTutors());
 }
 
 export async function getTutorSitemapEntries(): Promise<{ slug: string; updatedAt: string }[]> {
   cacheTag(TAG_TUTORS);
-  return loadLiveTutors().map((tutor) => ({ slug: tutor.slug, updatedAt: tutor.updatedAt }));
+  return (await loadLiveTutors()).map((tutor) => ({
+    slug: tutor.slug,
+    updatedAt: tutor.updatedAt,
+  }));
 }

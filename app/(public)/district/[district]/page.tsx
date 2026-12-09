@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingPage } from "@/components/landing-page";
@@ -13,7 +14,10 @@ import { districtPath, townPath } from "@/lib/routes";
 
 export async function generateStaticParams() {
   const counts = await countLiveTutorsByDistrict();
-  return counts.map((item) => ({ district: item.slug }));
+  return atLeastOne(
+    counts.map((item) => ({ district: item.slug })),
+    { district: PLACEHOLDER_SLUG },
+  );
 }
 
 async function loadPage(districtSlug: string) {

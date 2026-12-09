@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import {
+  basicsSchema,
+  classesSchema,
+  normalizeSriLankaPhone,
+  photoPathSchema,
+  reportSchema,
+  subjectsSchema,
+} from "./tutor";
+
+const BASICS = {
+  displayName: "Nimal Perera",
+  headline: "A/L Combined Maths classes",
+  slug: "nimal-perera",
+  yearsExperience: "12",
+  qualifications: "",
+  phonePublic: "077 123 4567",
+  whatsapp: "",
+  facebookUrl: "facebook.com/nimalmaths",
+  youtubeUrl: "",
+};
+
+describe("normalizeSriLankaPhone", () => {
+  it.each([
+    ["0771234567", "0771234567"],
+    ["077 123 4567", "0771234567"],
+    ["+94 77 123 4567", "0771234567"],
+    ["94771234567", "0771234567"],
+  ])("%s -> %s", (input, expected) => {
+    expect(normalizeSriLankaPhone(input)).toBe(expected);
+  });
+
+  it("rejects numbers that are not Sri Lankan", () => {
+    expect(normalizeSriLankaPhone("12345")).toBeNull();
+    expect(normalizeSriLankaPhone("+44 20 7946 0958")).toBeNull();
+  });
+});
+
+describe("basicsSchema", () => {
+  it("parses and normalizes a valid form", () => {
+    const result = basicsSchema.parse(BASICS);
+    expect(result.yearsExperience).toBe(12);
+    expect(result.phonePublic).toBe("0771234567");
+    expect(result.whatsapp).toBeNull();
+    expect(result.facebookUrl).toBe("https://facebook.com/nimalmaths");
+  });
+
+  it("rejects a bad slug, phone and link", () => {
+    const result = basicsSchema.safeParse({
+      ...BASICS,
+      slug: "Nimal Perera",
+      phonePublic: "123",
+      youtubeUrl: "https://evil.example/x",
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toHaveLength(3);
+  });
+
+  it("rejects reserved slugs", () => {
+    expect(basicsSchema.safeParse({ ...BASICS, slug: "placeholder" }).success).toBe(false);
+  });
+});
+
+describe("subjectsSchema", () => {
+  it("needs at least one pair", () => {
+    expect(subjectsSchema.safeParse({ pairs: [] }).success).toBe(false);
+    expect(subjectsSchema.safeParse({ pairs: [{ subjectId: 1, levelId: 4 }] }).success).toBe(true);
+  });
+});
+
+describe("classesSchema", () => {
+  const base = {
+    mediums: ["si"],
+    classTypes: ["group"],
+    feeMinLkr: "2,000",
+    feeMaxLkr: "3000",
+    timetable: "",
+    locations: [
+      {
+        townId: 20,
+        venueName: "",
+        addressLine: "",
+        isHomeVisit: false,
+        showExactLocation: false,
+        venueLat: null,
+        venueLng: null,
+      },
+    ],
+  };
+
+  it("parses fees with commas and empty optional text as null", () => {
+    const result = classesSchema.parse(base);
+    expect(result.feeMinLkr).toBe(2000);
+    expect(result.locations[0].venueName).toBeNull();
+  });
+
+  it("rejects a max fee below the min", () => {
+    expect(classesSchema.safeParse({ ...base, feeMaxLkr: "1000" }).success).toBe(false);
+  });
+
+  it("needs a town unless the tutor teaches online", () => {
+    expect(classesSchema.safeParse({ ...base, locations: [] }).success).toBe(false);
+    expect(
+      classesSchema.safeParse({ ...base, classTypes: ["online"], locations: [] }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a venue pin outside Sri Lanka or with only one coordinate", () => {
+    const location = base.locations[0];
+    expect(
+      classesSchema.safeParse({
+        ...base,
+        locations: [{ ...location, venueLat: 51.5, venueLng: 0 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      classesSchema.safeParse({ ...base, locations: [{ ...location, venueLat: 7.29 }] }).success,
+    ).toBe(false);
+  });
+});
+
+describe("photoPathSchema", () => {
+  it("only accepts the tutor folder layout", () => {
+    expect(
+      photoPathSchema.safeParse(
+        "tutors/00000000-0000-4000-8000-000000000001/avatar-1712345678.webp",
+      ).success,
+    ).toBe(true);
+    expect(photoPathSchema.safeParse("tutors/../x.webp").success).toBe(false);
+  });
+});
+
+describe("reportSchema", () => {
+  it("accepts a known reason only", () => {
+    expect(
+      reportSchema.safeParse({ reason: "spam", details: "", reporterContact: "" }).success,
+    ).toBe(true);
+    expect(
+      reportSchema.safeParse({ reason: "nope", details: "", reporterContact: "" }).success,
+    ).toBe(false);
+  });
+});

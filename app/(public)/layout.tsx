@@ -1,14 +1,13 @@
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
-
-const IS_DEVELOPMENT = process.env.NODE_ENV !== "production";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export default function PublicLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      {IS_DEVELOPMENT && (
+      {!isSupabaseConfigured && (
         <p className="border-b border-amber-300/60 bg-amber-50 px-4 py-1 text-center text-xs text-amber-900 print:hidden">
-          Development: showing fake sample tutors from local files.
+          Demo mode: showing fake sample tutors. Connect Supabase to show real profiles.
         </p>
       )}
       <SiteHeader />

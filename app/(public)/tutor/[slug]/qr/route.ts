@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import { getLiveTutorBySlug, getLiveTutorSlugs } from "@/lib/data";
 import { qrSvg } from "@/lib/qr";
 import { absoluteUrl, tutorPath } from "@/lib/routes";
@@ -5,7 +6,10 @@ import { absoluteUrl, tutorPath } from "@/lib/routes";
 /** Downloadable QR code (SVG) pointing at a tutor's profile, for banners and leaflets. */
 export async function generateStaticParams() {
   const slugs = await getLiveTutorSlugs();
-  return slugs.map((slug) => ({ slug }));
+  return atLeastOne(
+    slugs.map((slug) => ({ slug })),
+    { slug: PLACEHOLDER_SLUG },
+  );
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/tutor/[slug]/qr">) {

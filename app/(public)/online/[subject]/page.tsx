@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingPage } from "@/components/landing-page";
@@ -12,7 +13,10 @@ import { ONLINE_PATH, onlineSubjectPath, subjectPath, subjectSlugFromParam } fro
 
 export async function generateStaticParams() {
   const counts = await countOnlineTutorsBySubject();
-  return counts.map((item) => ({ subject: subjectPath(item.slug).slice(1) }));
+  return atLeastOne(
+    counts.map((item) => ({ subject: subjectPath(item.slug).slice(1) })),
+    { subject: subjectPath(PLACEHOLDER_SLUG).slice(1) },
+  );
 }
 
 async function loadPage(subjectParam: string) {

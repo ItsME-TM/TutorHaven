@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingPage } from "@/components/landing-page";
@@ -15,7 +16,10 @@ import { districtPath, subjectTownPath, townPath } from "@/lib/routes";
 export async function generateStaticParams() {
   const pairs = await getSubjectTownPairs();
   const townSlugs = new Set(pairs.map((pair) => pair.town));
-  return Array.from(townSlugs, (town) => ({ town }));
+  return atLeastOne(
+    Array.from(townSlugs, (town) => ({ town })),
+    { town: PLACEHOLDER_SLUG },
+  );
 }
 
 async function loadPage(townSlug: string) {

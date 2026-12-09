@@ -7,7 +7,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
       // Private areas and search results are never indexed (plan: SEO strategy).
-      disallow: ["/dashboard", "/admin", "/api", "/search"],
+      disallow: ["/dashboard", "/admin", "/api", "/search", "/login", "/auth"],
     },
     sitemap: absoluteUrl("/sitemap.xml"),
   };

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { BarChart3, MapPin, QrCode, Search } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { FaqSection } from "@/components/faq-section";
@@ -67,13 +69,22 @@ export default function JoinPage() {
           contact you directly by phone or WhatsApp, with no commission and no middleman.
         </p>
         <div className={`flex flex-wrap gap-3 ${REVEAL}`} style={revealDelay(1)}>
-          {/* Sign-up needs the database; until then interested tutors email us. */}
-          <a
-            href={`mailto:${site.contactEmail}?subject=${encodeURIComponent("I want to list my class")}`}
-            className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
-          >
-            Register your interest
-          </a>
+          {/* With Supabase connected tutors sign up themselves; otherwise they email us. */}
+          {isSupabaseConfigured ? (
+            <Link
+              href="/login?next=/dashboard"
+              className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+            >
+              Create your free profile
+            </Link>
+          ) : (
+            <a
+              href={`mailto:${site.contactEmail}?subject=${encodeURIComponent("I want to list my class")}`}
+              className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+            >
+              Register your interest
+            </a>
+          )}
           <a
             href="#how-it-works"
             className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
@@ -82,7 +93,9 @@ export default function JoinPage() {
           </a>
         </div>
         <p className="text-sm text-muted-foreground">
-          Online sign-up opens soon. Email us now and we will help you set up your profile.
+          {isSupabaseConfigured
+            ? "Already listed? Sign in with the same Google account or email to edit your profile."
+            : "Online sign-up opens soon. Email us now and we will help you set up your profile."}
         </p>
       </header>
 

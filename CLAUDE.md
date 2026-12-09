@@ -22,7 +22,9 @@ Next 16 has `cacheComponents` on: use `"use cache"` + `cacheTag()` / `revalidate
 
 ## Commands
 
-- dev: npm run dev | db: npm run db:start, npm run db:reset (Supabase CLI via npx, needs Docker)
+- dev: npm run dev | db: npm run db:start, npm run db:reset (Supabase CLI via npx, needs Docker), npm run db:push (hosted project), npm run db:seed-sql (after editing seed CSVs)
+- RLS checks: supabase/tests/rls_checks.sql (CI runs it on plain Postgres with supabase/tests/plain-postgres-stubs.sql)
+- Without NEXT_PUBLIC_SUPABASE_* the app runs in demo mode on lib/data/sample-tutors.ts
 - test: npm run lint && npm run typecheck && npm test && npm run test:e2e
 - format: npm run format
 
