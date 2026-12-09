@@ -1,4 +1,4 @@
-import type { TutorRecord } from "./types";
+import type { PublicReview, TutorRecord } from "./types";
 
 /**
  * FAKE sample tutors for local development only, used until Supabase is set up.
@@ -64,13 +64,61 @@ function samplePhone(index: number): string {
 
 type SampleInput = Omit<
   TutorRecord,
-  "id" | "phonePublic" | "whatsapp" | "status" | "planCode" | "photoUrl"
-> & { index: number; status?: TutorRecord["status"]; hasWhatsapp?: boolean };
+  "id" | "phonePublic" | "whatsapp" | "status" | "planCode" | "photoUrl" | "verifiedAt" | "reviews"
+> & {
+  index: number;
+  status?: TutorRecord["status"];
+  hasWhatsapp?: boolean;
+  verifiedAt?: string | null;
+};
+
+/** Invented, already-approved reviews for a few sample tutors (by sample index). */
+const SAMPLE_REVIEWS: Record<number, Omit<PublicReview, "id">[]> = {
+  1: [
+    {
+      reviewerName: "Sanjeewa K.",
+      reviewerRelation: "parent",
+      rating: 5,
+      body: "My daughter's Combined Maths marks went from S to A in one year. Sir explains every step and checks the paper classes properly.",
+      createdAt: "2026-11-20T09:00:00Z",
+    },
+    {
+      reviewerName: "Dinuka",
+      reviewerRelation: "student",
+      rating: 4,
+      body: "Very clear theory lessons and lots of past papers. The Saturday class is crowded near exam time, so come early.",
+      createdAt: "2026-11-10T09:00:00Z",
+    },
+  ],
+  2: [
+    {
+      reviewerName: "Rukshana M.",
+      reviewerRelation: "parent",
+      rating: 5,
+      body: "Patient teacher. My son now speaks English with confidence and his O/L essay writing improved a lot.",
+      createdAt: "2026-11-25T09:00:00Z",
+    },
+  ],
+  3: [
+    {
+      reviewerName: "Arun",
+      reviewerRelation: "student",
+      rating: 5,
+      body: "Best Physics class in Jaffna. The model paper discussions helped me get an A at the A/L exam.",
+      createdAt: "2026-11-18T09:00:00Z",
+    },
+  ],
+};
 
 function sampleTutor(input: SampleInput): TutorRecord {
-  const { index, status = "live", hasWhatsapp = true, ...rest } = input;
+  const { index, status = "live", hasWhatsapp = true, verifiedAt = null, ...rest } = input;
   return {
     ...rest,
+    verifiedAt,
+    reviews: (SAMPLE_REVIEWS[index] ?? []).map((review, position) => ({
+      ...review,
+      id: `${sampleId(index)}-review-${position + 1}`,
+    })),
     id: sampleId(index),
     phonePublic: samplePhone(index),
     whatsapp: hasWhatsapp ? samplePhone(index) : null,
@@ -95,6 +143,7 @@ function location(townId: number, venueName: string | null = null) {
 export const SAMPLE_TUTORS: TutorRecord[] = [
   sampleTutor({
     index: 1,
+    verifiedAt: "2026-11-05T08:00:00Z",
     slug: "nimal-perera-combined-maths-kandy",
     displayName: "Nimal Perera",
     headline: "A/L Combined Maths classes in Kandy and Peradeniya (Sinhala medium)",
@@ -141,6 +190,7 @@ export const SAMPLE_TUTORS: TutorRecord[] = [
   }),
   sampleTutor({
     index: 3,
+    verifiedAt: "2026-11-12T08:00:00Z",
     slug: "suresh-kumar-physics-jaffna",
     displayName: "Suresh Kumar",
     headline: "A/L Physics in Tamil medium, Jaffna",

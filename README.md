@@ -6,14 +6,18 @@ Without Supabase settings the site runs in **demo mode** with fake sample tutors
 
 ## What is in the app
 
-| Area             | Paths                                                                                                                                     | Notes                                                                                                                                                                |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public SEO pages | `/`, `/tutor/[slug]`, `/[subject]-tuition/[town]/[level]`, `/tuition-in/[town]`, `/district/[district]`, `/online/...`, `/map`, `/search` | Cached Server Components, revalidated with cache tags when tutors or admins save                                                                                     |
-| Sign-in          | `/login`, `/auth/callback`                                                                                                                | Google and email magic link (`@supabase/ssr`)                                                                                                                        |
-| Tutor dashboard  | `/dashboard`, `/dashboard/profile/{basics,subjects,classes,photo}`, `/dashboard/delete`                                                   | 4-step profile wizard, photo upload (resized to WebP in the browser), completeness score with tips, send for review, 30-day stats, share kit with QR, delete account |
-| Admin            | `/admin`, `/admin/tutors`, `/admin/reports`, `/admin/taxonomy`, `/admin/audit`                                                            | Review queue, approve / reject with reason / suspend / restore, recheck list for edited live profiles, reports, add subjects and towns, audit log                    |
-| Tracking         | `/api/track`                                                                                                                              | Profile views (1x1 image) and Call / WhatsApp taps (`<a ping>`), no client JavaScript                                                                                |
-| Reports          | `/tutor/[slug]/report`                                                                                                                    | "Report this profile" form; 3 open reports hide a profile automatically                                                                                              |
+| Area             | Paths                                                                                                                                     | Notes                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public SEO pages | `/`, `/tutor/[slug]`, `/[subject]-tuition/[town]/[level]`, `/tuition-in/[town]`, `/district/[district]`, `/online/...`, `/map`, `/search` | Cached Server Components, revalidated with cache tags when tutors or admins save                                                                                        |
+| Sign-in          | `/login`, `/auth/callback`                                                                                                                | Google and email magic link (`@supabase/ssr`)                                                                                                                           |
+| Tutor dashboard  | `/dashboard`, `/dashboard/profile/{basics,subjects,classes,photo}`, `/dashboard/delete`                                                   | 4-step profile wizard, photo upload (resized to WebP in the browser), completeness score with tips, send for review, 30-day stats, share kit with QR, delete account    |
+| Admin            | `/admin`, `/admin/tutors`, `/admin/reports`, `/admin/taxonomy`, `/admin/audit`                                                            | Review queue, approve / reject with reason / suspend / restore, recheck list for edited live profiles, reports, add subjects and towns, audit log                       |
+| Tracking         | `/api/track`                                                                                                                              | Profile views (1x1 image) and Call / WhatsApp taps (`<a ping>`), no client JavaScript                                                                                   |
+| Reports          | `/tutor/[slug]/report`                                                                                                                    | "Report this profile" form; 3 open reports hide a profile automatically                                                                                                 |
+| Messages         | `/tutor/[slug]/message`, `/dashboard/enquiries`                                                                                           | Parents send a message from a profile; the tutor gets an email (with Resend) and an inbox with WhatsApp / call / email reply buttons and new, replied, archived folders |
+| Reviews          | `/tutor/[slug]/review`, `/admin/reviews`                                                                                                  | 1 to 5 star reviews, shown only after an admin approves them; average rating on profiles and cards, plus `AggregateRating` JSON-LD                                      |
+| Verified badge   | `/dashboard/verification`, `/admin/verification`                                                                                          | Tutors upload a certificate to a private bucket; an admin opens it with a 10-minute signed link and approves, which shows a "Verified" badge                            |
+| Spam protection  | report, message and review forms                                                                                                          | Honeypot, hourly limit per visitor (salted daily IP hash, never the raw IP), links and rude words refused, optional Cloudflare Turnstile                                |
 
 ## Local development
 
@@ -51,16 +55,24 @@ Open SQL Editor and run these files in order, each as its own query:
 2. `supabase/migrations/20261209000200_profiles_and_tutors.sql`
 3. `supabase/migrations/20261209000300_tracking_reports_audit.sql`
 4. `supabase/migrations/20261209000400_storage.sql`
-5. `supabase/seed.sql` (25 districts, 57 towns, 30 subjects, 8 levels)
+5. `supabase/migrations/20261210000100_enquiries.sql`
+6. `supabase/migrations/20261210000200_reviews.sql`
+7. `supabase/migrations/20261210000300_verification.sql`
+8. `supabase/migrations/20261210000400_report_rate_limit.sql`
+9. `supabase/seed.sql` (25 districts, 57 towns, 30 subjects, 8 levels)
+
+**Already ran the first migrations (round one)?** With the CLI, `npm run db:push` applies only the new files. In the SQL editor, run files 5 to 8 in order; do not run the seed again.
 
 Optional: run `supabase/tests/rls_checks.sql` to prove the security rules. It runs in a transaction that is rolled back, and ends with `All RLS checks passed`.
 
 What the migrations create:
 
-- Tables: `districts`, `towns`, `subjects`, `levels`, `profiles`, `tutors`, `tutor_subjects`, `tutor_locations`, `events`, `reports`, `audit_log`, plus the `public_tutor_locations` view.
+- Tables: `districts`, `towns`, `subjects`, `levels`, `profiles`, `tutors`, `tutor_subjects`, `tutor_locations`, `events`, `reports`, `audit_log`, `enquiries`, `reviews`, `verification_requests`, plus the `public_tutor_locations` and `public_reviews` views.
 - Row Level Security on every table. Visitors only see live tutors; private addresses never leave the database unless the tutor ticks "show exact location".
 - Triggers: a profile row for every sign-up; tutors cannot make themselves live or change protected columns; completeness score and `updated_at` are kept up to date; edits to a live profile's name, photo or bio flag it for recheck; 3 open reports hide a profile.
 - Storage bucket `tutor-photos` (public read, 512 KB limit, owners write only their own folder).
+- Storage bucket `verification-docs` (private, 4 MB limit, PDF or image; only the owner and admins can read a file).
+- Enquiries can only be read by the tutor they were sent to (who can change only their status); reviews are written by the server as `pending`, and visitors only see approved ones without the reviewer's contact; tutors cannot set `verified_at` themselves.
 
 When you change a seed CSV in `supabase/seed/`, run `npm run db:seed-sql` to rebuild `supabase/seed.sql`.
 
@@ -95,17 +107,19 @@ The dashboard then shows an "Admin area" button.
 
 Set these in `.env.local` locally and in **Vercel > Project > Settings > Environment Variables** (Production and Preview).
 
-| Variable                        | Required                                   | Where to find it                                                                                                            |
-| ------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_NAME`         | Yes                                        | Brand name, e.g. `TutorHaven`                                                                                               |
-| `NEXT_PUBLIC_SITE_URL`          | Yes                                        | Production URL, e.g. `https://tutorhaven.lk`                                                                                |
-| `NEXT_PUBLIC_SITE_TAGLINE`      | Yes                                        | e.g. `Find trusted tutors near you`                                                                                         |
-| `NEXT_PUBLIC_CONTACT_EMAIL`     | Yes                                        | Public contact email                                                                                                        |
-| `NEXT_PUBLIC_DEFAULT_LOCALE`    | Yes                                        | `en-LK`                                                                                                                     |
-| `NEXT_PUBLIC_SUPABASE_URL`      | For real data                              | Supabase > Project Settings > API > Project URL                                                                             |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | For real data                              | Same page, `anon` / publishable key (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` also works)                                     |
-| `SUPABASE_SERVICE_ROLE_KEY`     | For tracking, reports and account deletion | Same page, `service_role` / secret key. Server only; never prefix it with `NEXT_PUBLIC_` (`SUPABASE_SECRET_KEY` also works) |
-| `RESEND_API_KEY`, `EMAIL_FROM`  | Optional                                   | Sends "profile approved / needs changes" emails                                                                             |
+| Variable                                                 | Required                                   | Where to find it                                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_NAME`                                  | Yes                                        | Brand name, e.g. `TutorHaven`                                                                                                                 |
+| `NEXT_PUBLIC_SITE_URL`                                   | Yes                                        | Production URL, e.g. `https://tutorhaven.lk`                                                                                                  |
+| `NEXT_PUBLIC_SITE_TAGLINE`                               | Yes                                        | e.g. `Find trusted tutors near you`                                                                                                           |
+| `NEXT_PUBLIC_CONTACT_EMAIL`                              | Yes                                        | Public contact email                                                                                                                          |
+| `NEXT_PUBLIC_DEFAULT_LOCALE`                             | Yes                                        | `en-LK`                                                                                                                                       |
+| `NEXT_PUBLIC_SUPABASE_URL`                               | For real data                              | Supabase > Project Settings > API > Project URL                                                                                               |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`                          | For real data                              | Same page, `anon` / publishable key (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` also works)                                                       |
+| `SUPABASE_SERVICE_ROLE_KEY`                              | For tracking, reports and account deletion | Same page, `service_role` / secret key. Server only; never prefix it with `NEXT_PUBLIC_` (`SUPABASE_SECRET_KEY` also works)                   |
+| `RESEND_API_KEY`, `EMAIL_FROM`                           | Optional                                   | Sends "profile approved / needs changes", "new message from a parent" and "verified / not verified" emails                                    |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional                                   | Cloudflare Turnstile on the report, message and review forms. Both must be set; without them the forms use only the honeypot and hourly limit |
+| `IP_HASH_SALT`                                           | Optional                                   | Any long random string. Salts the daily IP hash used for the hourly limit; falls back to the service-role key                                 |
 
 `NEXT_PUBLIC_*` values are baked in at build time, so redeploy after changing them.
 
@@ -122,4 +136,13 @@ Set these in `.env.local` locally and in **Vercel > Project > Settings > Environ
 2. Fill the 4 steps, upload a photo, then **Send for review** on the dashboard.
 3. Make your account an admin (SQL above), open `/admin`, and approve the profile.
 4. The profile appears at `/tutor/<your-link>`, on its subject and town pages, on the map and in the sitemap. Tapping Call or WhatsApp there shows up in the dashboard stats.
-5. Use **Report this profile** three times to see it hidden automatically, then restore it from `/admin`.
+5. On the profile, use **Send a message**: it appears in `/dashboard/enquiries` (and in the tutor's email when Resend is set up).
+6. Use **Write a review**, then approve it in `/admin/reviews`: the stars appear on the profile and cards.
+7. In `/dashboard/verification`, upload a PDF or photo, then approve it in `/admin/verification`: the Verified badge appears.
+8. Use **Report this profile** three times to see it hidden automatically, then restore it from `/admin`.
+
+### Optional: Cloudflare Turnstile
+
+1. In the Cloudflare dashboard, open **Turnstile > Add widget**, add your domain (and `localhost` for testing), mode **Managed**.
+2. Copy the site key into `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the secret key into `TURNSTILE_SECRET_KEY` in Vercel, then redeploy.
+3. The widget then shows on the report, message and review forms only (these pages are not indexed). Other public pages still load no extra JavaScript.

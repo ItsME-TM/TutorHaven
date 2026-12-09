@@ -16,6 +16,9 @@ export const isSupabaseConfigured = supabaseUrl !== "" && supabaseAnonKey !== ""
 
 export const PHOTO_BUCKET = "tutor-photos";
 
+/** Private bucket for qualification documents (verified badge). Admins read it with signed URLs. */
+export const VERIFICATION_BUCKET = "verification-docs";
+
 /** Public URL of a file in the tutor-photos bucket. */
 export function photoPublicUrl(photoPath: string | null): string | null {
   if (!photoPath || !isSupabaseConfigured) {

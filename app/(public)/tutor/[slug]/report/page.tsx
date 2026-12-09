@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Field, Select, TextArea, TextInput } from "@/components/forms/fields";
+import { PublicFormErrors } from "@/components/forms/public-form-errors";
+import { Honeypot, Turnstile } from "@/components/forms/turnstile";
 import { Button } from "@/components/ui/button";
 import { getLiveTutorBySlug, getLiveTutorSlugs } from "@/lib/data";
 import { tutorPath, tutorReportPath } from "@/lib/routes";
+import { SPAM_MESSAGES } from "@/lib/spam";
 import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import { GLASS_CARD } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
@@ -32,7 +36,10 @@ export async function generateMetadata({
 }
 
 /** Plain HTML form posting to a Server Action: no client JavaScript on this public page. */
-export default async function ReportPage({ params }: PageProps<"/tutor/[slug]/report">) {
+export default async function ReportPage({
+  params,
+  searchParams,
+}: PageProps<"/tutor/[slug]/report">) {
   const { slug } = await params;
   const tutor = await getLiveTutorBySlug(slug);
   if (!tutor) {
@@ -53,14 +60,12 @@ export default async function ReportPage({ params }: PageProps<"/tutor/[slug]/re
         Tell us what is wrong with {tutor.displayName}&apos;s profile. We read every report. The
         tutor does not see who reported them.
       </p>
-      <form action={submitReport} className={cn(GLASS_CARD, "flex flex-col gap-4 p-5")}>
+      <Suspense>
+        <PublicFormErrors searchParams={searchParams} messages={SPAM_MESSAGES} />
+      </Suspense>
+      <form action={submitReport} className={cn(GLASS_CARD, "relative flex flex-col gap-4 p-5")}>
         <input type="hidden" name="slug" value={tutor.slug} />
-        <div aria-hidden className="absolute -left-[9999px]">
-          <label>
-            Website
-            <input name="website" tabIndex={-1} autoComplete="off" />
-          </label>
-        </div>
+        <Honeypot />
         <Field label="What is wrong?">
           <Select name="reason" required defaultValue="">
             <option value="" disabled>
@@ -79,6 +84,7 @@ export default async function ReportPage({ params }: PageProps<"/tutor/[slug]/re
         <Field label="Your phone or email (optional)" hint="Only if you want us to reply.">
           <TextInput name="contact" maxLength={200} />
         </Field>
+        <Turnstile />
         <Button type="submit" size="lg" className="h-11 w-full sm:w-fit sm:px-6">
           Send report
         </Button>

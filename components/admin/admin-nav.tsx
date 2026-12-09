@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/admin", label: "Queue" },
   { href: "/admin/tutors", label: "Tutors" },
+  { href: "/admin/reviews", label: "Reviews" },
+  { href: "/admin/verification", label: "Verification" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/taxonomy", label: "Subjects & towns" },
   { href: "/admin/audit", label: "Audit log" },

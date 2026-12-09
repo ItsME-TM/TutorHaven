@@ -24,6 +24,7 @@ const ROW: TutorRow = {
   completeness: 80,
   published_at: "2026-12-01T00:00:00Z",
   updated_at: "2026-12-02T00:00:00Z",
+  verified_at: null,
 };
 
 const location = (overrides: Partial<TutorLocationRow>): TutorLocationRow => ({
@@ -69,5 +70,30 @@ describe("tutorRecordFromRows", () => {
     expect(record.locations[0].addressLine).toBe("12 Secret Lane");
     expect(record.locations[0].venueLat).toBe(7.29);
     expect(record.locations[1].townId).toBe(21);
+  });
+
+  it("keeps this tutor's approved reviews, newest first, and the verified date", () => {
+    const review = (id: string, tutorId: string, createdAt: string) => ({
+      id,
+      tutor_id: tutorId,
+      reviewer_name: "Kamal",
+      reviewer_relation: "parent" as const,
+      rating: 5,
+      body: "Great classes",
+      created_at: createdAt,
+    });
+    const record = tutorRecordFromRows(
+      { ...ROW, verified_at: "2026-12-05T00:00:00Z" },
+      [],
+      [],
+      [
+        review("r1", "t1", "2026-11-01T00:00:00Z"),
+        review("r2", "t2", "2026-11-02T00:00:00Z"),
+        review("r3", "t1", "2026-11-03T00:00:00Z"),
+      ],
+    );
+    expect(record.reviews.map((item) => item.id)).toEqual(["r3", "r1"]);
+    expect(record.reviews[0]).not.toHaveProperty("reviewer_contact");
+    expect(record.verifiedAt).toBe("2026-12-05T00:00:00Z");
   });
 });

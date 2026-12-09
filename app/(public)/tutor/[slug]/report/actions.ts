@@ -3,11 +3,12 @@
 import { redirect } from "next/navigation";
 import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
 import { tutorPath, tutorReportPath } from "@/lib/routes";
+import { checkPublicForm } from "@/lib/spam";
 import { formString, reportSchema } from "@/lib/validation/tutor";
 
 /**
- * Saves a "Report this profile" submission. A hidden honeypot field stops
- * simple bots; three open reports hide the profile (database trigger).
+ * Saves a "Report this profile" submission. A hidden honeypot field, optional
+ * Turnstile and an hourly limit stop bots; three open reports hide the profile (database trigger).
  */
 export async function submitReport(form: FormData) {
   const slug = formString(form, "slug");
@@ -28,6 +29,10 @@ export async function submitReport(form: FormData) {
   }
 
   const db = adminClient();
+  const check = await checkPublicForm(db, "reports", form);
+  if (!check.ok) {
+    redirect(`${tutorReportPath(slug)}?invalid=${check.reason}`);
+  }
   const { data: tutor } = await db
     .from("tutors")
     .select("id")
@@ -40,6 +45,7 @@ export async function submitReport(form: FormData) {
       reason: parsed.data.reason,
       details: parsed.data.details,
       reporter_contact: parsed.data.reporterContact,
+      ip_hash: check.ipHash,
     });
     if (error) console.error("submitReport", error.message);
   }

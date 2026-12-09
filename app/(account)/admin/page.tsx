@@ -46,24 +46,35 @@ async function AdminOverview() {
   const { supabase } = await requireAdmin();
   const weekAgo = daysAgoIso(7);
 
-  const [pending, recheck, statusRows, openReports, newThisWeek, districtCounts, districts] =
-    await Promise.all([
-      supabase.from("tutors").select(QUEUE_COLUMNS).eq("status", "pending").order("updated_at"),
-      supabase
-        .from("tutors")
-        .select(QUEUE_COLUMNS)
-        .eq("status", "live")
-        .eq("needs_recheck", true)
-        .order("updated_at"),
-      supabase.from("tutors").select("status"),
-      supabase.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
-      supabase
-        .from("tutors")
-        .select("id", { count: "exact", head: true })
-        .gte("created_at", weekAgo),
-      countLiveTutorsByDistrict(),
-      getDistricts(),
-    ]);
+  const [
+    pending,
+    recheck,
+    statusRows,
+    openReports,
+    newThisWeek,
+    districtCounts,
+    districts,
+    pendingReviews,
+    pendingVerifications,
+  ] = await Promise.all([
+    supabase.from("tutors").select(QUEUE_COLUMNS).eq("status", "pending").order("updated_at"),
+    supabase
+      .from("tutors")
+      .select(QUEUE_COLUMNS)
+      .eq("status", "live")
+      .eq("needs_recheck", true)
+      .order("updated_at"),
+    supabase.from("tutors").select("status"),
+    supabase.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+    supabase.from("tutors").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    countLiveTutorsByDistrict(),
+    getDistricts(),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    supabase
+      .from("verification_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending"),
+  ]);
 
   const byStatus = new Map<string, number>();
   for (const row of (statusRows.data ?? []) as { status: string }[]) {
@@ -90,6 +101,20 @@ async function AdminOverview() {
         >
           <div className="text-2xl font-bold">{openReports.count ?? 0}</div>
           <div className="text-sm text-muted-foreground">Open reports</div>
+        </Link>
+        <Link
+          href="/admin/reviews"
+          className="rounded-xl border bg-card/85 p-3 hover:border-primary/50"
+        >
+          <div className="text-2xl font-bold">{pendingReviews.count ?? 0}</div>
+          <div className="text-sm text-muted-foreground">Reviews to check</div>
+        </Link>
+        <Link
+          href="/admin/verification"
+          className="rounded-xl border bg-card/85 p-3 hover:border-primary/50"
+        >
+          <div className="text-2xl font-bold">{pendingVerifications.count ?? 0}</div>
+          <div className="text-sm text-muted-foreground">Documents to verify</div>
         </Link>
         <div className="rounded-xl border bg-card/85 p-3">
           <div className="text-2xl font-bold">{newThisWeek.count ?? 0}</div>

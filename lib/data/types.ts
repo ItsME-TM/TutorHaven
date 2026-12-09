@@ -51,6 +51,19 @@ export type Level = {
   sort: number;
 };
 
+export const REVIEWER_RELATIONS = ["student", "parent"] as const;
+export type ReviewerRelation = (typeof REVIEWER_RELATIONS)[number];
+
+/** An approved review as visitors see it (no reviewer contact, see public_reviews). */
+export type PublicReview = {
+  id: string;
+  reviewerName: string;
+  reviewerRelation: ReviewerRelation;
+  rating: number;
+  body: string;
+  createdAt: string;
+};
+
 /** A tutor row as stored (ids only), like `tutors` + `tutor_subjects` + `tutor_locations`. */
 export type TutorRecord = {
   id: string;
@@ -75,6 +88,10 @@ export type TutorRecord = {
   completeness: number;
   publishedAt: string | null;
   updatedAt: string;
+  /** Set by an admin after checking a qualification document; shows the Verified badge. */
+  verifiedAt: string | null;
+  /** Approved reviews only, newest first. */
+  reviews: PublicReview[];
   subjects: { subjectId: number; levelId: number }[];
   locations: {
     townId: number;

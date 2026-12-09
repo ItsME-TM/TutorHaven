@@ -2,7 +2,7 @@ import "server-only";
 import { photoPublicUrl } from "@/lib/supabase/env";
 import { publicClient } from "@/lib/supabase/public";
 import type { Taxonomy } from "./source";
-import type { ClassType, Medium, TutorRecord } from "./types";
+import type { ClassType, Medium, PublicReview, TutorRecord } from "./types";
 
 /**
  * SUPABASE DATA SOURCE. Same shapes as the local source (source.ts), read with
@@ -42,6 +42,7 @@ export type TutorRow = {
   completeness: number;
   published_at: string | null;
   updated_at: string;
+  verified_at: string | null;
 };
 
 export type TutorSubjectRow = { tutor_id: string; subject_id: number; level_id: number };
@@ -58,8 +59,18 @@ export type TutorLocationRow = {
   sort: number;
 };
 
+export type PublicReviewRow = {
+  id: string;
+  tutor_id: string;
+  reviewer_name: string;
+  reviewer_relation: PublicReview["reviewerRelation"];
+  rating: number;
+  body: string;
+  created_at: string;
+};
+
 export const TUTOR_COLUMNS =
-  "id, slug, display_name, headline, bio, photo_path, years_experience, qualifications, mediums, class_types, fee_min_lkr, fee_max_lkr, timetable, phone_public, whatsapp, facebook_url, youtube_url, status, plan_code, completeness, published_at, updated_at";
+  "id, slug, display_name, headline, bio, photo_path, years_experience, qualifications, mediums, class_types, fee_min_lkr, fee_max_lkr, timetable, phone_public, whatsapp, facebook_url, youtube_url, status, plan_code, completeness, published_at, updated_at, verified_at";
 
 function names(row: TaxonomyRow) {
   return {
@@ -116,6 +127,7 @@ export function tutorRecordFromRows(
   row: TutorRow,
   subjects: TutorSubjectRow[],
   locations: TutorLocationRow[],
+  reviews: PublicReviewRow[] = [],
 ): TutorRecord {
   return {
     id: row.id,
@@ -140,6 +152,18 @@ export function tutorRecordFromRows(
     completeness: row.completeness,
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
+    verifiedAt: row.verified_at,
+    reviews: reviews
+      .filter((item) => item.tutor_id === row.id)
+      .sort((first, second) => second.created_at.localeCompare(first.created_at))
+      .map((item) => ({
+        id: item.id,
+        reviewerName: item.reviewer_name,
+        reviewerRelation: item.reviewer_relation,
+        rating: item.rating,
+        body: item.body,
+        createdAt: item.created_at,
+      })),
     subjects: subjects
       .filter((item) => item.tutor_id === row.id)
       .map((item) => ({ subjectId: item.subject_id, levelId: item.level_id })),
@@ -180,7 +204,7 @@ async function fetchAll<T>(
 /** Every live tutor with subjects and public locations. */
 export async function fetchLiveTutorRecords(): Promise<TutorRecord[]> {
   const db = publicClient();
-  const [tutors, subjects, locations] = await Promise.all([
+  const [tutors, subjects, locations, reviews] = await Promise.all([
     fetchAll<TutorRow>(
       (from, to) =>
         db.from("tutors").select(TUTOR_COLUMNS).eq("status", "live").order("id").range(from, to),
@@ -199,7 +223,11 @@ export async function fetchLiveTutorRecords(): Promise<TutorRecord[]> {
       (from, to) => db.from("public_tutor_locations").select("*").order("id").range(from, to),
       "tutor locations",
     ),
+    fetchAll<PublicReviewRow>(
+      (from, to) => db.from("public_reviews").select("*").order("id").range(from, to),
+      "reviews",
+    ),
   ]);
 
-  return tutors.map((row) => tutorRecordFromRows(row, subjects, locations));
+  return tutors.map((row) => tutorRecordFromRows(row, subjects, locations, reviews));
 }
