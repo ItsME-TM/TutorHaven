@@ -14,6 +14,10 @@ export function tutorSharePath(tutorSlug: string): string {
   return `${tutorPath(tutorSlug)}/share`;
 }
 
+export function tutorReportPath(tutorSlug: string): string {
+  return `${tutorPath(tutorSlug)}/report`;
+}
+
 export function tutorQrPath(tutorSlug: string): string {
   return `${tutorPath(tutorSlug)}/qr`;
 }

@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingPage } from "@/components/landing-page";
@@ -25,7 +26,10 @@ const NEARBY_TOWN_COUNT = 6;
 
 export async function generateStaticParams() {
   const pairs = await getSubjectTownPairs();
-  return pairs.map((pair) => ({ subject: subjectPath(pair.subject).slice(1), town: pair.town }));
+  return atLeastOne(
+    pairs.map((pair) => ({ subject: subjectPath(pair.subject).slice(1), town: pair.town })),
+    { subject: subjectPath(PLACEHOLDER_SLUG).slice(1), town: PLACEHOLDER_SLUG },
+  );
 }
 
 async function loadPage(subjectParam: string, townSlug: string) {

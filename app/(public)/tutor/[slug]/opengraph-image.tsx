@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import { ImageResponse } from "next/og";
 import { getLiveTutorBySlug, getLiveTutorSlugs } from "@/lib/data";
 import { formatList, formatMediums } from "@/lib/format";
@@ -10,7 +11,10 @@ export const contentType = "image/png";
 
 export async function generateStaticParams() {
   const slugs = await getLiveTutorSlugs();
-  return slugs.map((slug) => ({ slug }));
+  return atLeastOne(
+    slugs.map((slug) => ({ slug })),
+    { slug: PLACEHOLDER_SLUG },
+  );
 }
 
 export default async function TutorOpenGraphImage({

@@ -1,0 +1,259 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { BarChart3, Eye, MessageCircle, Pencil, Phone, QrCode, Shield } from "lucide-react";
+import { ActionForm } from "@/components/dashboard/action-form";
+import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
+import { WIZARD_STEPS } from "@/components/dashboard/wizard-steps";
+import { FormMessage, NotConnected } from "@/components/forms/fields";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireSession } from "@/lib/auth";
+import { whatsappShareHref } from "@/lib/format";
+import { canUse } from "@/lib/plans";
+import { absoluteUrl, tutorPath, tutorQrPath, tutorSharePath } from "@/lib/routes";
+import { site } from "@/lib/site";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getOwnTutor, tutorProgress } from "@/lib/tutor-account";
+import { cn } from "@/lib/utils";
+import { submitForReview, withdrawFromReview } from "./actions";
+
+export const metadata: Metadata = { title: "Tutor dashboard" };
+
+const STATUS: Record<string, { label: string; text: string; className: string }> = {
+  draft: {
+    label: "Draft",
+    text: "Only you can see it. Finish the steps, then send it for review.",
+    className: "bg-muted text-muted-foreground",
+  },
+  pending: {
+    label: "In review",
+    text: "We check new profiles by hand, usually within a day. We may WhatsApp you to confirm your number.",
+    className: "bg-amber-100 text-amber-900",
+  },
+  live: {
+    label: "Live",
+    text: "Your profile is public and listed on Google-friendly pages and the map.",
+    className: "bg-primary/15 text-primary",
+  },
+  rejected: {
+    label: "Needs changes",
+    text: "Fix the points below and send it for review again.",
+    className: "bg-destructive/10 text-destructive",
+  },
+  suspended: {
+    label: "Hidden",
+    text: "Your profile is hidden while we review it. Contact us if you think this is a mistake.",
+    className: "bg-destructive/10 text-destructive",
+  },
+};
+
+export default function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+  return (
+    <div className="flex flex-col gap-5">
+      <DashboardHeader title="Tutor dashboard" />
+      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+        <Overview searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchParams">) {
+  if (!isSupabaseConfigured) return <NotConnected />;
+  const params = await searchParams;
+  const { supabase, user, profile } = await requireSession("/dashboard");
+  const tutor = await getOwnTutor(supabase, user.id);
+  const isAdmin = profile.role === "admin";
+
+  if (!tutor) {
+    return (
+      <>
+        {isAdmin && <AdminLink />}
+        <Panel title="Create your free profile">
+          <p className="text-muted-foreground">
+            Four short steps: basics, subjects, classes, and a photo with a bio. It takes about 10
+            minutes and you can save as you go.
+          </p>
+          <Link
+            href="/dashboard/profile/basics"
+            className={cn(buttonVariants({ size: "lg" }), "h-11 w-fit px-5")}
+          >
+            Start
+          </Link>
+        </Panel>
+      </>
+    );
+  }
+
+  const row = tutor.row;
+  const progress = tutorProgress(tutor);
+  const status = STATUS[row.status] ?? STATUS.draft;
+  const isLive = row.status === "live";
+  const profileUrl = absoluteUrl(tutorPath(row.slug));
+  const { data: stats } = await supabase
+    .rpc("tutor_stats", { p_tutor_id: row.id, p_days: 30 })
+    .maybeSingle<{ views: number; calls: number; whatsapps: number }>();
+
+  return (
+    <>
+      {params.saved && <FormMessage tone="success">Saved.</FormMessage>}
+      {params.submitted && (
+        <FormMessage tone="success">
+          Sent for review. We will email you when it is live.
+        </FormMessage>
+      )}
+      {isAdmin && <AdminLink />}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Status">
+          <div className="flex items-center gap-2">
+            <span className={cn("rounded-full px-3 py-1 text-sm font-medium", status.className)}>
+              {status.label}
+            </span>
+            {row.needs_recheck && isLive && (
+              <span className="text-xs text-muted-foreground">Recent edits are being checked.</span>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">{status.text}</p>
+          {row.reject_reason && ["rejected", "suspended"].includes(row.status) && (
+            <FormMessage>{row.reject_reason}</FormMessage>
+          )}
+          {["draft", "rejected"].includes(row.status) && (
+            <>
+              {progress.missing.length > 0 && (
+                <p className="text-sm">Still needed: {progress.missing.join(", ")}.</p>
+              )}
+              <ActionForm action={submitForReview} submitLabel="Send for review" />
+            </>
+          )}
+          {row.status === "pending" && (
+            <form action={withdrawFromReview}>
+              <Button type="submit" variant="outline">
+                Withdraw and keep editing
+              </Button>
+            </form>
+          )}
+          {isLive && (
+            <a href={tutorPath(row.slug)} className="text-sm text-primary hover:underline">
+              View your public profile
+            </a>
+          )}
+        </Panel>
+
+        <Panel title={`Profile strength: ${progress.score}%`}>
+          <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+            <div
+              className="h-full rounded-full bg-primary"
+              style={{ width: `${progress.score}%` }}
+            />
+          </div>
+          {progress.tips.length > 0 ? (
+            <ul className="list-disc pl-5 text-sm text-muted-foreground">
+              {progress.tips.slice(0, 4).map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Your profile is complete. Nice work.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {WIZARD_STEPS.map((step, index) => (
+              <Link
+                key={step.slug}
+                href={`/dashboard/profile/${step.slug}`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <Pencil aria-hidden />
+                {index + 1}. {step.label}
+              </Link>
+            ))}
+          </div>
+        </Panel>
+      </div>
+
+      {canUse(row, "stats") && (
+        <Panel title="Last 30 days">
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <Stat icon={<Eye aria-hidden />} label="Profile views" value={stats?.views ?? 0} />
+            <Stat icon={<Phone aria-hidden />} label="Call taps" value={stats?.calls ?? 0} />
+            <Stat
+              icon={<MessageCircle aria-hidden />}
+              label="WhatsApp taps"
+              value={stats?.whatsapps ?? 0}
+            />
+          </div>
+          {!isLive && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <BarChart3 className="size-3.5" aria-hidden />
+              Counting starts when your profile is live.
+            </p>
+          )}
+        </Panel>
+      )}
+
+      {isLive && canUse(row, "share_kit") && (
+        <Panel title="Share kit">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            {/* eslint-disable-next-line @next/next/no-img-element -- small SVG served by our own route */}
+            <img
+              src={tutorQrPath(row.slug)}
+              alt={`QR code for ${profileUrl}`}
+              width={128}
+              height={128}
+              className="size-32 rounded-lg border bg-white p-2"
+            />
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-sm break-all">{profileUrl}</p>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={whatsappShareHref(`My classes are on ${site.name}: ${profileUrl}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  <MessageCircle aria-hidden />
+                  Share on WhatsApp
+                </a>
+                <a
+                  href={tutorSharePath(row.slug)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <QrCode aria-hidden />
+                  Printable poster
+                </a>
+              </div>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        Want to leave?{" "}
+        <Link href="/dashboard/delete" className="underline hover:text-foreground">
+          Delete your account and profile
+        </Link>
+        .
+      </p>
+    </>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+  return (
+    <div className="flex flex-col items-center gap-1 rounded-lg bg-background/60 p-3">
+      <span className="text-primary">{icon}</span>
+      <span className="text-2xl font-bold">{value}</span>
+      <span className="text-xs text-muted-foreground">{label}</span>
+    </div>
+  );
+}
+
+function AdminLink() {
+  return (
+    <Link href="/admin" className={cn(buttonVariants({ variant: "outline" }), "w-fit")}>
+      <Shield aria-hidden />
+      Admin area
+    </Link>
+  );
+}

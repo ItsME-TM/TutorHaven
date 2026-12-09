@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,7 +16,10 @@ import { cn } from "@/lib/utils";
 
 export async function generateStaticParams() {
   const slugs = await getLiveTutorSlugs();
-  return slugs.map((slug) => ({ slug }));
+  return atLeastOne(
+    slugs.map((slug) => ({ slug })),
+    { slug: PLACEHOLDER_SLUG },
+  );
 }
 
 export async function generateMetadata({

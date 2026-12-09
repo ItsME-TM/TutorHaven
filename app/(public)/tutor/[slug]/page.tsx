@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,8 +26,11 @@ import {
   subjectTownPath,
   townPath,
   tutorPath,
+  tutorReportPath,
   tutorSharePath,
 } from "@/lib/routes";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { trackUrl } from "@/lib/tracking";
 import { tutorSchema } from "@/lib/seo/json-ld";
 import {
   mainSubject,
@@ -42,7 +46,10 @@ const RELATED_TUTOR_COUNT = 6;
 
 export async function generateStaticParams() {
   const slugs = await getLiveTutorSlugs();
-  return slugs.map((slug) => ({ slug }));
+  return atLeastOne(
+    slugs.map((slug) => ({ slug })),
+    { slug: PLACEHOLDER_SLUG },
+  );
 }
 
 export async function generateMetadata({ params }: PageProps<"/tutor/[slug]">): Promise<Metadata> {
@@ -163,12 +170,29 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
       <p className="text-sm text-muted-foreground">
         Something wrong with this profile?{" "}
         <a
-          href={`mailto:${site.contactEmail}?subject=${encodeURIComponent(`Report profile: ${tutor.slug}`)}`}
+          href={
+            isSupabaseConfigured
+              ? tutorReportPath(tutor.slug)
+              : `mailto:${site.contactEmail}?subject=${encodeURIComponent(`Report profile: ${tutor.slug}`)}`
+          }
+          rel="nofollow"
           className="underline hover:text-foreground"
         >
           Report this profile
         </a>
       </p>
+
+      {/* Counts a profile view without client JavaScript (see app/api/track). */}
+      {isSupabaseConfigured && (
+        // eslint-disable-next-line @next/next/no-img-element -- 1x1 tracking pixel
+        <img
+          src={trackUrl(tutor.slug, "view")}
+          alt=""
+          width={1}
+          height={1}
+          className="absolute size-px opacity-0"
+        />
+      )}
     </article>
   );
 }

@@ -1,3 +1,4 @@
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LandingPage } from "@/components/landing-page";
@@ -21,11 +22,18 @@ const MIN_TUTORS_TO_INDEX = 3;
 
 export async function generateStaticParams() {
   const triples = await getSubjectTownLevelTriples();
-  return triples.map((triple) => ({
-    subject: subjectPath(triple.subject).slice(1),
-    town: triple.town,
-    level: triple.level,
-  }));
+  return atLeastOne(
+    triples.map((triple) => ({
+      subject: subjectPath(triple.subject).slice(1),
+      town: triple.town,
+      level: triple.level,
+    })),
+    {
+      subject: subjectPath(PLACEHOLDER_SLUG).slice(1),
+      town: PLACEHOLDER_SLUG,
+      level: PLACEHOLDER_SLUG,
+    },
+  );
 }
 
 async function loadPage(subjectParam: string, townSlug: string, levelSlug: string) {

@@ -53,3 +53,30 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  database:
+    name: Migrations and RLS checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations and seed on plain Postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f supabase/tests/plain-postgres-stubs.sql
+          for file in supabase/migrations/*.sql supabase/seed.sql; do
+            psql -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+      - name: RLS checks
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/rls_checks.sql
