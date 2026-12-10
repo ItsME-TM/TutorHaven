@@ -129,6 +129,36 @@ export const bioSchema = z.object({
   bio: trimmed(3000).min(100, "Write at least 100 characters (300+ is best)"),
 });
 
+export const MAX_TUTOR_FAQS = 6;
+export const FAQ_QUESTION_MAX = 150;
+export const FAQ_ANSWER_MAX = 600;
+
+/** Tutor-written FAQ. Empty rows are dropped; a half-filled row is an error. */
+export const faqsSchema = z.object({
+  faqs: z
+    .array(
+      z
+        .object({
+          question: trimmed(FAQ_QUESTION_MAX),
+          answer: trimmed(FAQ_ANSWER_MAX),
+        })
+        .refine(
+          (faq) => (faq.question === "") === (faq.answer === ""),
+          "Fill in both the question and the answer, or leave both empty",
+        )
+        .refine(
+          (faq) => faq.question === "" || faq.question.length >= 8,
+          "Each question needs at least 8 characters",
+        )
+        .refine(
+          (faq) => faq.answer === "" || faq.answer.length >= 10,
+          "Each answer needs at least 10 characters",
+        ),
+    )
+    .max(MAX_TUTOR_FAQS)
+    .transform((faqs) => faqs.filter((faq) => faq.question !== "")),
+});
+
 export const photoPathSchema = z
   .string()
   .regex(/^tutors\/[0-9a-f-]{36}\/avatar-\d+\.webp$/, "Unexpected photo path");

@@ -47,6 +47,8 @@ export async function FilteredListing(props: FilteredListingProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Filtered views repeat the clean page: keep them out of Google (React hoists this to <head>). */}
+      {filtering && <meta name="robots" content="noindex, follow" />}
       <FilterForm basePath={basePath} levels={levels} classTypes={classTypes} filters={filters} />
       {filtering && (
         <p className="text-sm text-muted-foreground" aria-live="polite">

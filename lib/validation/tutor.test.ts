@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   basicsSchema,
   classesSchema,
+  faqsSchema,
   normalizeSriLankaPhone,
   photoPathSchema,
   reportSchema,
@@ -138,5 +139,30 @@ describe("reportSchema", () => {
     expect(
       reportSchema.safeParse({ reason: "nope", details: "", reporterContact: "" }).success,
     ).toBe(false);
+  });
+});
+
+describe("faqsSchema", () => {
+  it("drops empty rows and trims text", () => {
+    const result = faqsSchema.parse({
+      faqs: [
+        { question: "  Do you give notes?  ", answer: "Yes, printed notes every week." },
+        { question: "", answer: "" },
+      ],
+    });
+    expect(result.faqs).toEqual([
+      { question: "Do you give notes?", answer: "Yes, printed notes every week." },
+    ]);
+  });
+
+  it("rejects a question without an answer", () => {
+    expect(
+      faqsSchema.safeParse({ faqs: [{ question: "Do you give notes?", answer: "" }] }).success,
+    ).toBe(false);
+  });
+
+  it("allows at most six questions", () => {
+    const faq = { question: "Do you give notes?", answer: "Yes, every week." };
+    expect(faqsSchema.safeParse({ faqs: Array(7).fill(faq) }).success).toBe(false);
   });
 });

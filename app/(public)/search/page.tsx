@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { after } from "next/server";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { SearchForm } from "@/components/search-form";
@@ -16,6 +17,7 @@ import {
   searchLiveTutors,
 } from "@/lib/data";
 import { subjectPath, subjectTownLevelPath, subjectTownPath, townPath } from "@/lib/routes";
+import { recordSearch } from "@/lib/search-demand";
 import { matchLandingTerms } from "@/lib/search-suggestions";
 import { CHIP } from "@/lib/ui-classes";
 
@@ -107,6 +109,8 @@ async function SearchResults({ searchParams }: Pick<PageProps<"/search">, "searc
     searchLiveTutors(query),
     landingSuggestions(query),
   ]);
+  // Feeds the admin search demand report after the response is sent.
+  after(() => recordSearch(query, tutors.length));
   return (
     <>
       <SearchForm defaultQuery={query} className="max-w-xl" />

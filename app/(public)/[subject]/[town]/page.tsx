@@ -12,6 +12,7 @@ import {
   getTownBySlug,
   getTowns,
   listLiveTutors,
+  listTutorsNearTown,
 } from "@/lib/data";
 import { distanceKm } from "@/lib/geo";
 import {
@@ -23,6 +24,10 @@ import {
 } from "@/lib/routes";
 
 const NEARBY_TOWN_COUNT = 6;
+// Short pages also list tutors from nearby towns so parents still have a choice.
+const SHORT_PAGE_TUTORS = 3;
+const NEARBY_RADIUS_KM = 30;
+const NEARBY_TUTOR_COUNT = 6;
 
 export async function generateStaticParams() {
   const pairs = await getSubjectTownPairs();
@@ -75,12 +80,19 @@ export default async function SubjectTownPage({
     notFound();
   }
   const { subject, town, tutors } = page;
-  const [pairs, allTowns, allSubjects, levels, triples] = await Promise.all([
+  const [pairs, allTowns, allSubjects, levels, triples, nearbyTutors] = await Promise.all([
     getSubjectTownPairs(),
     getTowns(),
     getSubjects(),
     getLevels(),
     getSubjectTownLevelTriples(),
+    tutors.length < SHORT_PAGE_TUTORS
+      ? listTutorsNearTown(town.slug, {
+          subjectId: subject.id,
+          radiusKm: NEARBY_RADIUS_KM,
+          limit: NEARBY_TUTOR_COUNT,
+        })
+      : [],
   ]);
 
   // Grade / exam pages for this subject in this town.
@@ -135,6 +147,10 @@ export default async function SubjectTownPage({
       tutors={tutors}
       basePath={subjectTownPath(subject.slug, town.slug)}
       filters={{ searchParams, levels }}
+      nearby={{
+        title: `More ${subject.nameEn} tutors near ${town.nameEn}`,
+        tutors: nearbyTutors.map((entry) => entry.tutor),
+      }}
       linkGroups={[
         { title: "By grade or exam", links: levelLinks },
         {

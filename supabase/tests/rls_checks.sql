@@ -269,5 +269,68 @@ begin
 end $$;
 reset role;
 
+-- Tutor-written FAQ: shape is checked, and editing a live FAQ flags a recheck.
+update public.tutors set needs_recheck = false where slug = 'tutor-a';
+select pg_temp.act_as('11111111-1111-4111-8111-111111111111');
+set local role authenticated;
+do $$
+begin
+  begin
+    update public.tutors set faqs = '[{"question": "Only a question"}]' where slug = 'tutor-a';
+    raise exception 'FAIL: malformed FAQ accepted';
+  exception when check_violation then null;
+  end;
+  update public.tutors
+    set faqs = '[{"question": "Do you give notes?", "answer": "Yes, every week."}]'
+    where slug = 'tutor-a';
+  if not (select needs_recheck from public.tutors where slug = 'tutor-a') then
+    raise exception 'FAIL: live FAQ edit did not set needs_recheck';
+  end if;
+end $$;
+reset role;
+
+-- Search demand: written only through record_search by the service role, read only by admins.
+set local role service_role;
+select public.record_search('  A/L   Physics Kandy ', 0);
+select public.record_search('a/l physics kandy', 2);
+reset role;
+do $$
+begin
+  if (select searches from public.search_demand where query = 'a/l physics kandy') <> 2 then
+    raise exception 'FAIL: record_search did not merge repeated queries';
+  end if;
+end $$;
+select pg_temp.act_as('11111111-1111-4111-8111-111111111111');
+set local role authenticated;
+do $$
+begin
+  if exists (select 1 from public.search_demand) then
+    raise exception 'FAIL: tutor can read search demand';
+  end if;
+  begin
+    perform public.record_search('spam', 0);
+    raise exception 'FAIL: tutor can call record_search';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set local role anon;
+do $$
+begin
+  if exists (select 1 from public.search_demand) then
+    raise exception 'FAIL: anon can read search demand';
+  end if;
+end $$;
+reset role;
+select pg_temp.act_as('33333333-3333-4333-8333-333333333333');
+set local role authenticated;
+do $$
+begin
+  if (select searches from public.search_demand_30d where query = 'a/l physics kandy') <> 2 then
+    raise exception 'FAIL: admin cannot read the search demand report';
+  end if;
+end $$;
+reset role;
+
 select 'All RLS checks passed' as result;
 rollback;

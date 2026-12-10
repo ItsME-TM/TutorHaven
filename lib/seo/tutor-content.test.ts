@@ -71,6 +71,7 @@ const TUTOR: Tutor = {
   updatedAt: "2026-12-01T09:00:00Z",
   verifiedAt: null,
   reviews: [],
+  faqs: [],
   subjects: [
     { subject: CHEMISTRY, level: AL },
     { subject: CHEMISTRY, level: LONDON_AL },
@@ -113,6 +114,24 @@ describe("tutor content", () => {
     const onlineFaq = tutorFaqs(TUTOR)[0];
     expect(onlineFaq.question).toBe("Does Ayesha offer online classes?");
     expect(onlineFaq.answer).toMatch(/^Yes\./);
+  });
+});
+
+describe("tutor-written FAQs", () => {
+  it("adds the tutor's own questions after the generated ones", () => {
+    const faqs = tutorFaqs({
+      ...TUTOR,
+      faqs: [{ question: "Do you give notes?", answer: "Yes." }],
+    });
+    expect(faqs.at(-1)).toEqual({ question: "Do you give notes?", answer: "Yes." });
+  });
+});
+
+describe("tutorSchema profile page", () => {
+  it("wraps the tutor in a ProfilePage", () => {
+    const [page] = tutorSchema(TUTOR);
+    expect(page["@type"]).toBe("ProfilePage");
+    expect(page.mainEntity).toMatchObject({ "@type": "Person", name: "Ayesha Fernando" });
   });
 });
 

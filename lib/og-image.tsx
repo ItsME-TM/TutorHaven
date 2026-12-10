@@ -1,3 +1,4 @@
+import { ImageResponse } from "next/og";
 import { site } from "@/lib/site";
 
 /** Shared look for generated social share images (1200×630, light theme, matches globals.css). */
@@ -85,5 +86,32 @@ export function OgCard({ eyebrow, title, subtitle, badge }: OgCardProps) {
         )}
       </div>
     </div>
+  );
+}
+
+export const LANDING_IMAGE_ALT = "Tuition classes and tutors";
+
+/** Share image for a landing page: "Maths tuition in Kandy · 12 tutors". */
+export function landingImage({
+  eyebrow,
+  title,
+  count,
+}: {
+  eyebrow: string;
+  title: string;
+  count: number;
+}) {
+  return new ImageResponse(
+    <OgCard
+      eyebrow={eyebrow}
+      title={title}
+      subtitle={
+        count > 0
+          ? `${count} ${count === 1 ? "tutor" : "tutors"} · call or WhatsApp directly`
+          : "Call or WhatsApp tutors directly"
+      }
+      badge="Compare classes free"
+    />,
+    OG_SIZE,
   );
 }

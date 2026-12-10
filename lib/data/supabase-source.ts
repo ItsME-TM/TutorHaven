@@ -2,7 +2,7 @@ import "server-only";
 import { photoPublicUrl } from "@/lib/supabase/env";
 import { publicClient } from "@/lib/supabase/public";
 import type { Taxonomy } from "./source";
-import type { ClassType, Medium, PublicReview, TutorRecord } from "./types";
+import type { ClassType, Medium, PublicReview, TutorFaq, TutorRecord } from "./types";
 
 /**
  * SUPABASE DATA SOURCE. Same shapes as the local source (source.ts), read with
@@ -43,6 +43,8 @@ export type TutorRow = {
   published_at: string | null;
   updated_at: string;
   verified_at: string | null;
+  /** jsonb array of { question, answer } (checked by a constraint). */
+  faqs: unknown;
 };
 
 export type TutorSubjectRow = { tutor_id: string; subject_id: number; level_id: number };
@@ -70,7 +72,7 @@ export type PublicReviewRow = {
 };
 
 export const TUTOR_COLUMNS =
-  "id, slug, display_name, headline, bio, photo_path, years_experience, qualifications, mediums, class_types, fee_min_lkr, fee_max_lkr, timetable, phone_public, whatsapp, facebook_url, youtube_url, status, plan_code, completeness, published_at, updated_at, verified_at";
+  "id, slug, display_name, headline, bio, photo_path, years_experience, qualifications, mediums, class_types, fee_min_lkr, fee_max_lkr, timetable, phone_public, whatsapp, facebook_url, youtube_url, status, plan_code, completeness, published_at, updated_at, verified_at, faqs";
 
 function names(row: TaxonomyRow) {
   return {
@@ -122,6 +124,26 @@ export async function fetchTaxonomy(): Promise<Taxonomy> {
   };
 }
 
+/** Keeps only well-formed { question, answer } entries from the jsonb column. */
+export function parseTutorFaqs(value: unknown): TutorFaq[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((entry) => {
+    if (
+      typeof entry === "object" &&
+      entry !== null &&
+      typeof entry.question === "string" &&
+      typeof entry.answer === "string" &&
+      entry.question.trim() !== "" &&
+      entry.answer.trim() !== ""
+    ) {
+      return [{ question: entry.question.trim(), answer: entry.answer.trim() }];
+    }
+    return [];
+  });
+}
+
 /** Pure mapping from database rows to a TutorRecord (unit tested). */
 export function tutorRecordFromRows(
   row: TutorRow,
@@ -153,6 +175,7 @@ export function tutorRecordFromRows(
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
     verifiedAt: row.verified_at,
+    faqs: parseTutorFaqs(row.faqs),
     reviews: reviews
       .filter((item) => item.tutor_id === row.id)
       .sort((first, second) => second.created_at.localeCompare(first.created_at))

@@ -1,6 +1,7 @@
 import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { MIN_TUTORS_FOR_LEVEL_PAGE } from "@/lib/seo/thresholds";
 import { LandingPage } from "@/components/landing-page";
 import { NativeNames } from "@/components/native-names";
 import {
@@ -15,10 +16,8 @@ import {
   subjectSlugFromParam,
   subjectTownLevelPath,
   subjectTownPath,
+  examTownPath,
 } from "@/lib/routes";
-
-// Thin-content rule from the plan: level pages are indexed only with 3+ tutors.
-const MIN_TUTORS_TO_INDEX = 3;
 
 export async function generateStaticParams() {
   const triples = await getSubjectTownLevelTriples();
@@ -71,7 +70,7 @@ export async function generateMetadata({
     description: `${tutors.length} ${level.nameEn} ${subject.nameEn} ${tutors.length === 1 ? "tutor" : "tutors"} in ${town.nameEn}. Compare medium, class type and fees, then call or WhatsApp.`,
     alternates: { canonical: subjectTownLevelPath(subject.slug, town.slug, level.slug) },
     // Too few tutors for a strong page: keep it out of Google but let links be followed.
-    robots: tutors.length < MIN_TUTORS_TO_INDEX ? { index: false, follow: true } : undefined,
+    robots: tutors.length < MIN_TUTORS_FOR_LEVEL_PAGE ? { index: false, follow: true } : undefined,
   };
 }
 
@@ -110,6 +109,10 @@ export default async function LevelPage({ params }: PageProps<"/[subject]/[town]
               href: subjectTownPath(subject.slug, town.slug),
             },
             { label: `${subject.nameEn} across Sri Lanka`, href: subjectPath(subject.slug) },
+            {
+              label: `All ${level.nameEn} classes in ${town.nameEn}`,
+              href: examTownPath(level.slug, town.slug),
+            },
           ],
         },
       ]}

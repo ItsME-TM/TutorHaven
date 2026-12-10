@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   absoluteUrl,
+  examTownPath,
+  guidePath,
+  mediumSubjectPath,
   subjectPath,
   subjectSlugFromParam,
   subjectTownPath,
@@ -14,6 +17,9 @@ describe("routes", () => {
     expect(subjectPath("maths")).toBe("/maths-tuition");
     expect(subjectTownPath("maths", "kandy")).toBe("/maths-tuition/kandy");
     expect(townPath("kandy")).toBe("/tuition-in/kandy");
+    expect(examTownPath("al", "kandy")).toBe("/exams/al/kandy");
+    expect(mediumSubjectPath("english", "maths")).toBe("/medium/english/maths-tuition");
+    expect(guidePath("choose-a-tutor")).toBe("/guides/choose-a-tutor");
   });
 
   it("reads the subject slug back from a URL segment", () => {

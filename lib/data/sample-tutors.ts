@@ -64,7 +64,15 @@ function samplePhone(index: number): string {
 
 type SampleInput = Omit<
   TutorRecord,
-  "id" | "phonePublic" | "whatsapp" | "status" | "planCode" | "photoUrl" | "verifiedAt" | "reviews"
+  | "id"
+  | "phonePublic"
+  | "whatsapp"
+  | "status"
+  | "planCode"
+  | "photoUrl"
+  | "verifiedAt"
+  | "reviews"
+  | "faqs"
 > & {
   index: number;
   status?: TutorRecord["status"];
@@ -110,11 +118,35 @@ const SAMPLE_REVIEWS: Record<number, Omit<PublicReview, "id">[]> = {
   ],
 };
 
+/** Invented tutor-written FAQs for a few sample tutors (by sample index). */
+const SAMPLE_FAQS: Record<number, TutorRecord["faqs"]> = {
+  1: [
+    {
+      question: "Do you have separate theory and revision classes?",
+      answer:
+        "Yes. Theory classes run from Grade 12, and the revision and paper class starts six months before the exam.",
+    },
+    {
+      question: "Can my child join in the middle of the year?",
+      answer:
+        "Yes. New students get the notes for the lessons they missed and can attend a catch-up session on Sunday mornings.",
+    },
+  ],
+  2: [
+    {
+      question: "Is there a placement test?",
+      answer:
+        "A short, free speaking and writing check on the first day, so I can put your child in the right group.",
+    },
+  ],
+};
+
 function sampleTutor(input: SampleInput): TutorRecord {
   const { index, status = "live", hasWhatsapp = true, verifiedAt = null, ...rest } = input;
   return {
     ...rest,
     verifiedAt,
+    faqs: SAMPLE_FAQS[index] ?? [],
     reviews: (SAMPLE_REVIEWS[index] ?? []).map((review, position) => ({
       ...review,
       id: `${sampleId(index)}-review-${position + 1}`,

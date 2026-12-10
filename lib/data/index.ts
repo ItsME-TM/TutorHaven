@@ -9,12 +9,15 @@ import {
   searchTokens,
 } from "./resolve";
 import { buildMapPoints } from "./map-points";
+import { tutorsNear } from "./nearby";
+import { MEDIUM_SLUGS } from "@/lib/mediums";
 import { loadTaxonomy, loadTutorRecords, type Taxonomy } from "./source";
 import { fetchLiveTutorRecords, fetchTaxonomy } from "./supabase-source";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type {
   CountBySlug,
   District,
+  Medium,
   Level,
   MapPoint,
   Subject,
@@ -147,24 +150,64 @@ export async function getNewestTutors(limit: number): Promise<Tutor[]> {
     .slice(0, limit);
 }
 
-/** Other live tutors teaching the tutor's main subject in the same district. */
+/**
+ * Other live tutors for the tutor's main subject: the same district first,
+ * then the closest towns elsewhere (within RELATED_RADIUS_KM), so tutors in
+ * small districts still get related links.
+ */
+const RELATED_RADIUS_KM = 40;
+
 export async function getRelatedTutors(slug: string, limit: number): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
   const tutors = await loadLiveTutors();
   const tutor = (await loadLiveTutorIndex()).bySlug.get(slug);
   const mainSubject = tutor?.subjects[0]?.subject;
-  const mainDistrict = tutor?.locations[0]?.district;
-  if (!tutor || !mainSubject || !mainDistrict) {
+  const mainLocation = tutor?.locations[0];
+  if (!tutor || !mainSubject || !mainLocation) {
     return [];
   }
 
-  return tutors
-    .filter((entry) => entry.slug !== slug)
-    .filter((entry) =>
-      matchesFilter(entry, { subjectId: mainSubject.id, districtId: mainDistrict.id }),
-    )
+  const sameSubject = tutors.filter(
+    (entry) => entry.slug !== slug && matchesFilter(entry, { subjectId: mainSubject.id }),
+  );
+  const sameDistrict = sameSubject
+    .filter((entry) => matchesFilter(entry, { districtId: mainLocation.district.id }))
     .sort(compareForListing)
     .slice(0, limit);
+  if (sameDistrict.length >= limit) {
+    return sameDistrict;
+  }
+  const nearby = tutorsNear(sameSubject, mainLocation.town, {
+    radiusKm: RELATED_RADIUS_KM,
+    limit: limit - sameDistrict.length,
+    excludeIds: new Set(sameDistrict.map((entry) => entry.id)),
+  });
+  return [...sameDistrict, ...nearby.map((entry) => entry.tutor)];
+}
+
+/**
+ * Live tutors near a town who are not already on the page, closest first.
+ * Pages with few tutors show these so a parent still has choices.
+ */
+export async function listTutorsNearTown(
+  townSlug: string,
+  options: { subjectId?: number; levelId?: number; radiusKm: number; limit: number },
+): Promise<{ tutor: Tutor; distanceKm: number }[]> {
+  cacheTag(TAG_TUTORS);
+  const town = (await taxonomy()).towns.find((entry) => entry.slug === townSlug);
+  if (!town) {
+    return [];
+  }
+  const tutors = await loadLiveTutors();
+  const inTown = tutors.filter((tutor) => tutor.locations.some((item) => item.town.id === town.id));
+  const candidates = tutors.filter((tutor) =>
+    matchesFilter(tutor, { subjectId: options.subjectId, levelId: options.levelId }),
+  );
+  return tutorsNear(candidates, town, {
+    radiusKm: options.radiusKm,
+    limit: options.limit,
+    excludeIds: new Set(inTown.map((tutor) => tutor.id)),
+  });
 }
 
 export async function searchLiveTutors(query: string): Promise<Tutor[]> {
@@ -253,6 +296,70 @@ export async function getSubjectTownLevelTriples(): Promise<
   });
 }
 
+/** Live tutors per grade / exam level, for exam hub pages. */
+export async function countLiveTutorsByLevel(): Promise<CountBySlug[]> {
+  cacheTag(TAG_TUTORS);
+  const counts = new Map<string, number>();
+  for (const tutor of await loadLiveTutors()) {
+    for (const slug of new Set(tutor.subjects.map((item) => item.level.slug))) {
+      counts.set(slug, (counts.get(slug) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts, ([slug, count]) => ({ slug, count }));
+}
+
+/** Distinct (level, town) pairs with their live tutor count, for /exams/[level]/[town]. */
+export async function getLevelTownCounts(): Promise<
+  { level: string; town: string; count: number }[]
+> {
+  cacheTag(TAG_TUTORS);
+  const counts = new Map<string, number>();
+  for (const tutor of await loadLiveTutors()) {
+    const keys = new Set<string>();
+    for (const subjectItem of tutor.subjects) {
+      for (const locationItem of tutor.locations) {
+        keys.add(`${subjectItem.level.slug}|${locationItem.town.slug}`);
+      }
+    }
+    for (const key of keys) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts, ([key, count]) => {
+    const [level, town] = key.split("|");
+    return { level, town, count };
+  });
+}
+
+/** Live tutors teaching in a medium, optionally for one subject. */
+export async function listTutorsByMedium(medium: Medium, subjectId?: number): Promise<Tutor[]> {
+  cacheTag(TAG_TUTORS);
+  return (await loadLiveTutors())
+    .filter((tutor) => tutor.mediums.includes(medium))
+    .filter((tutor) => subjectId === undefined || matchesFilter(tutor, { subjectId }))
+    .sort(compareForListing);
+}
+
+/** (medium slug, subject slug) pairs with their live tutor count, for /medium pages. */
+export async function getMediumSubjectCounts(): Promise<
+  { medium: string; subject: string; count: number }[]
+> {
+  cacheTag(TAG_TUTORS);
+  const counts = new Map<string, number>();
+  for (const tutor of await loadLiveTutors()) {
+    for (const medium of tutor.mediums) {
+      for (const subject of new Set(tutor.subjects.map((item) => item.subject.slug))) {
+        const key = `${MEDIUM_SLUGS[medium]}|${subject}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  return Array.from(counts, ([key, count]) => {
+    const [medium, subject] = key.split("|");
+    return { medium, subject, count };
+  });
+}
+
 // ---------- Online ----------
 
 /** Live tutors who teach online, optionally for one subject. */
@@ -285,10 +392,13 @@ export async function getMapPoints(): Promise<MapPoint[]> {
   return buildMapPoints(await loadLiveTutors());
 }
 
-export async function getTutorSitemapEntries(): Promise<{ slug: string; updatedAt: string }[]> {
+export async function getTutorSitemapEntries(): Promise<
+  { slug: string; updatedAt: string; photoUrl: string | null }[]
+> {
   cacheTag(TAG_TUTORS);
   return (await loadLiveTutors()).map((tutor) => ({
     slug: tutor.slug,
     updatedAt: tutor.updatedAt,
+    photoUrl: tutor.photoUrl,
   }));
 }

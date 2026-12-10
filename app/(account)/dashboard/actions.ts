@@ -16,9 +16,11 @@ import {
   basicsSchema,
   bioSchema,
   classesSchema,
+  faqsSchema,
   formString,
   formStrings,
   issueMessages,
+  MAX_TUTOR_FAQS,
   photoPathSchema,
   subjectsSchema,
 } from "@/lib/validation/tutor";
@@ -266,6 +268,31 @@ export async function setPhoto(photoPath: string): Promise<ActionState> {
   }
   afterSave(tutor.row.slug, tutor.row.status);
   return { message: "Photo saved." };
+}
+
+// ---------- Optional: tutor-written FAQ ----------
+
+export async function saveFaqs(_state: ActionState, form: FormData): Promise<ActionState> {
+  const { supabase, tutor } = await ownTutorOrRedirect();
+  const parsed = faqsSchema.safeParse({
+    faqs: Array.from({ length: MAX_TUTOR_FAQS }, (_, index) => ({
+      question: formString(form, `question-${index}`),
+      answer: formString(form, `answer-${index}`),
+    })),
+  });
+  if (!parsed.success) {
+    return { errors: issueMessages(parsed.error) };
+  }
+  const { error } = await supabase
+    .from("tutors")
+    .update({ faqs: parsed.data.faqs })
+    .eq("id", tutor.row.id);
+  if (error) {
+    console.error("saveFaqs", error.message);
+    return { errors: ["Could not save your questions. Please try again."] };
+  }
+  afterSave(tutor.row.slug, tutor.row.status);
+  return { message: "Questions saved." };
 }
 
 // ---------- Review and account ----------

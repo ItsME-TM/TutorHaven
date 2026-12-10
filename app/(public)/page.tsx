@@ -8,20 +8,33 @@ import { TutorList } from "@/components/tutor-list";
 import { buttonVariants } from "@/components/ui/button";
 import {
   countLiveTutorsByDistrict,
+  countLiveTutorsByLevel,
   countLiveTutorsBySubject,
   getDistricts,
+  getLevels,
   getNewestTutors,
   getSubjects,
   listLiveTutors,
   listOnlineTutors,
 } from "@/lib/data";
-import { districtPath, MAP_PATH, ONLINE_PATH, subjectPath, TOWNS_PATH } from "@/lib/routes";
+import { GUIDES } from "@/lib/guides";
+import {
+  districtPath,
+  examPath,
+  guidePath,
+  GUIDES_PATH,
+  MAP_PATH,
+  ONLINE_PATH,
+  subjectPath,
+  TOWNS_PATH,
+} from "@/lib/routes";
 import { websiteSchema } from "@/lib/seo/json-ld";
 import { site } from "@/lib/site";
 import { CHIP, GLASS_CARD, REVEAL, revealDelay } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 
 const NEWEST_TUTOR_COUNT = 6;
+const HOME_GUIDE_COUNT = 3;
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -36,6 +49,8 @@ export default async function HomePage() {
     newestTutors,
     onlineTutors,
     allTutors,
+    levels,
+    levelCounts,
   ] = await Promise.all([
     getSubjects(),
     getDistricts(),
@@ -44,7 +59,11 @@ export default async function HomePage() {
     getNewestTutors(NEWEST_TUTOR_COUNT),
     listOnlineTutors(),
     listLiveTutors({}),
+    getLevels(),
+    countLiveTutorsByLevel(),
   ]);
+  const levelCountBySlug = new Map(levelCounts.map((item) => [item.slug, item.count]));
+  const levelsWithTutors = levels.filter((level) => levelCountBySlug.has(level.slug));
 
   const subjectCountBySlug = new Map(subjectCounts.map((item) => [item.slug, item.count]));
   const districtCountBySlug = new Map(districtCounts.map((item) => [item.slug, item.count]));
@@ -72,7 +91,7 @@ export default async function HomePage() {
         id="districts"
         className="grid scroll-mt-20 items-start gap-6 md:grid-cols-[1fr_260px] md:gap-10 md:pt-4"
       >
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <span
             className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm text-primary ${REVEAL}`}
           >
@@ -128,6 +147,22 @@ export default async function HomePage() {
           </section>
 
           <section className="flex flex-col gap-2">
+            <h2 className="text-lg font-semibold">By grade or exam</h2>
+            <ul className="flex flex-wrap gap-2">
+              {levelsWithTutors.map((level, index) => (
+                <li key={level.id} className={REVEAL} style={revealDelay(index)}>
+                  <Link href={examPath(level.slug)} className={CHIP}>
+                    {level.nameEn}
+                    <span className="text-muted-foreground">
+                      {levelCountBySlug.get(level.slug)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">Tutors by district</h2>
             <ul className="flex flex-wrap gap-2">
               {districtsWithTutors.map((district, index) => (
@@ -159,6 +194,32 @@ export default async function HomePage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Newest tutors</h2>
         <TutorList tutors={newestTutors} />
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-xl font-semibold">Guides for parents</h2>
+          <Link href={GUIDES_PATH} className="text-sm text-primary hover:underline">
+            All guides
+          </Link>
+        </div>
+        <ul className="grid gap-3 md:grid-cols-3">
+          {GUIDES.slice(0, HOME_GUIDE_COUNT).map((guide) => (
+            <li key={guide.slug}>
+              <Link
+                href={guidePath(guide.slug)}
+                className={cn(
+                  "flex h-full flex-col gap-1 p-4",
+                  GLASS_CARD,
+                  "hover:border-primary/40",
+                )}
+              >
+                <span className="font-medium text-balance">{guide.title}</span>
+                <span className="text-sm text-muted-foreground">{guide.description}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section

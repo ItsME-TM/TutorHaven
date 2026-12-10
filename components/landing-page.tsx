@@ -10,8 +10,9 @@ import {
 import { JsonLd } from "@/components/json-ld";
 import { TutorList } from "@/components/tutor-list";
 import type { Level, Tutor } from "@/lib/data/types";
-import { type BreadcrumbItem, tutorListSchema } from "@/lib/seo/json-ld";
-import { landingDataLine, landingFaqs, landingIntro } from "@/lib/seo/landing-content";
+import { feeStats } from "@/lib/seo/fees";
+import { type BreadcrumbItem, collectionPageSchema } from "@/lib/seo/json-ld";
+import { feeSentence, landingDataLine, landingFaqs, landingIntro } from "@/lib/seo/landing-content";
 import { CHIP, REVEAL, revealDelay } from "@/lib/ui-classes";
 
 export type LinkItem = { label: string; href: string; note?: string };
@@ -33,29 +34,41 @@ type LandingPageProps = {
   /** Extra content between the list and the link groups (e.g. a mini map). */
   children?: React.ReactNode;
   linkGroups?: { title: string; links: LinkItem[] }[];
+  /** Tutors close to this place who are not on the page (shown when the page is short). */
+  nearby?: { title: string; tutors: Tutor[] };
 };
 
 /** Shared template for subject, subject + town, level, online, town and district pages. */
 export function LandingPage(props: LandingPageProps) {
   const { breadcrumbs, heading, subheading, topic, place, tutors, basePath, filters } = props;
-  const { renderTutors, children, linkGroups = [] } = props;
+  const { renderTutors, children, linkGroups = [], nearby } = props;
   const faqs = landingFaqs(topic, place, tutors);
+  const fees = feeStats(tutors);
+  const intro = landingIntro(topic, place);
 
   return (
     <div className="flex flex-col gap-6 md:gap-8">
-      <JsonLd data={tutorListSchema(tutors)} />
+      <JsonLd
+        data={collectionPageSchema({ name: heading, path: basePath, description: intro, tutors })}
+      />
       <Breadcrumbs items={breadcrumbs} />
 
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight text-balance md:text-3xl">{heading}</h1>
         {subheading && <p className="text-muted-foreground">{subheading}</p>}
-        <p className={`max-w-3xl leading-relaxed ${REVEAL}`}>{landingIntro(topic, place)}</p>
+        <p className={`max-w-3xl leading-relaxed ${REVEAL}`}>{intro}</p>
         <p
           className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-primary ${REVEAL}`}
           style={revealDelay(1)}
         >
           {landingDataLine(tutors)}
         </p>
+        {fees && (
+          <p className={`text-sm text-muted-foreground ${REVEAL}`} style={revealDelay(2)}>
+            <span className="font-medium text-foreground">Typical fee: </span>
+            {feeSentence(fees)}
+          </p>
+        )}
       </header>
 
       {filters ? (
@@ -70,6 +83,13 @@ export function LandingPage(props: LandingPageProps) {
         </Suspense>
       ) : (
         (renderTutors?.(tutors) ?? <TutorList tutors={tutors} />)
+      )}
+
+      {nearby && nearby.tutors.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl font-semibold">{nearby.title}</h2>
+          <TutorList tutors={nearby.tutors} />
+        </section>
       )}
 
       {children ? (

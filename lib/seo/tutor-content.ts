@@ -148,5 +148,12 @@ export function tutorFaqs(tutor: Tutor): Faq[] {
     });
   }
 
+  // The tutor's own questions: unique text that no other page has.
+  const generated = new Set(faqs.map((faq) => faq.question.toLowerCase()));
+  for (const faq of tutor.faqs) {
+    if (!generated.has(faq.question.toLowerCase())) {
+      faqs.push(faq);
+    }
+  }
   return faqs;
 }
