@@ -1,12 +1,12 @@
 import "server-only";
-import { photoPublicUrl } from "@/lib/supabase/env";
-import { publicClient } from "@/lib/supabase/public";
+import { photoPublicUrl } from "@/lib/storage-env";
+import { anonDb } from "@/lib/db";
 import type { Taxonomy } from "./source";
 import type { ClassType, Medium, PublicReview, TutorFaq, TutorRecord } from "./types";
 
 /**
- * SUPABASE DATA SOURCE. Same shapes as the local source (source.ts), read with
- * the anon key so RLS only returns live tutors. Private location fields come
+ * DATABASE SOURCE (Neon Postgres). Same shapes as the local source (source.ts),
+ * read as the anon role so RLS only returns live tutors. Private location fields come
  * from the public_tutor_locations view, which already hides them unless the
  * tutor opted in.
  */
@@ -84,43 +84,38 @@ function names(row: TaxonomyRow) {
   };
 }
 
-function orThrow<T>(
-  result: { data: T | null; error: { message: string } | null },
-  what: string,
-): T {
-  if (result.error || result.data === null) {
-    throw new Error(`Supabase: could not load ${what}: ${result.error?.message ?? "no data"}`);
-  }
-  return result.data;
-}
+type DistrictRow = TaxonomyRow & { province: string; lat: number; lng: number };
+type TownRow = TaxonomyRow & { district_id: number; lat: number; lng: number };
+type SubjectRow = TaxonomyRow & { category: string };
+type LevelRow = TaxonomyRow & { sort: number };
 
 export async function fetchTaxonomy(): Promise<Taxonomy> {
-  const db = publicClient();
+  const db = anonDb();
   const [districts, towns, subjects, levels] = await Promise.all([
-    db.from("districts").select("*").order("id"),
-    db.from("towns").select("*").order("id"),
-    db.from("subjects").select("*").order("id"),
-    db.from("levels").select("*").order("sort"),
+    db.many<DistrictRow>("select * from public.districts order by id"),
+    db.many<TownRow>("select * from public.towns order by id"),
+    db.many<SubjectRow>("select * from public.subjects order by id"),
+    db.many<LevelRow>("select * from public.levels order by sort"),
   ]);
 
   return {
-    districts: orThrow(districts, "districts").map((row) => ({
+    districts: districts.map((row) => ({
       ...names(row),
       province: row.province,
       lat: row.lat,
       lng: row.lng,
     })),
-    towns: orThrow(towns, "towns").map((row) => ({
+    towns: towns.map((row) => ({
       ...names(row),
       districtId: row.district_id,
       lat: row.lat,
       lng: row.lng,
     })),
-    subjects: orThrow(subjects, "subjects").map((row) => ({
+    subjects: subjects.map((row) => ({
       ...names(row),
       category: row.category,
     })),
-    levels: orThrow(levels, "levels").map((row) => ({ ...names(row), sort: row.sort })),
+    levels: levels.map((row) => ({ ...names(row), sort: row.sort })),
   };
 }
 
@@ -205,51 +200,18 @@ export function tutorRecordFromRows(
   };
 }
 
-const PAGE_SIZE = 1000;
-
-async function fetchAll<T>(
-  query: (
-    from: number,
-    to: number,
-  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-  what: string,
-): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const page = orThrow(await query(from, from + PAGE_SIZE - 1), what);
-    rows.push(...page);
-    if (page.length < PAGE_SIZE) {
-      return rows;
-    }
-  }
-}
-
 /** Every live tutor with subjects and public locations. */
 export async function fetchLiveTutorRecords(): Promise<TutorRecord[]> {
-  const db = publicClient();
+  const db = anonDb();
   const [tutors, subjects, locations, reviews] = await Promise.all([
-    fetchAll<TutorRow>(
-      (from, to) =>
-        db.from("tutors").select(TUTOR_COLUMNS).eq("status", "live").order("id").range(from, to),
-      "tutors",
+    db.many<TutorRow>(
+      `select ${TUTOR_COLUMNS} from public.tutors where status = 'live' order by id`,
     ),
-    fetchAll<TutorSubjectRow>(
-      (from, to) =>
-        db
-          .from("tutor_subjects")
-          .select("tutor_id, subject_id, level_id")
-          .order("tutor_id")
-          .range(from, to),
-      "tutor subjects",
+    db.many<TutorSubjectRow>(
+      "select tutor_id, subject_id, level_id from public.tutor_subjects order by tutor_id",
     ),
-    fetchAll<TutorLocationRow>(
-      (from, to) => db.from("public_tutor_locations").select("*").order("id").range(from, to),
-      "tutor locations",
-    ),
-    fetchAll<PublicReviewRow>(
-      (from, to) => db.from("public_reviews").select("*").order("id").range(from, to),
-      "reviews",
-    ),
+    db.many<TutorLocationRow>("select * from public.public_tutor_locations order by id"),
+    db.many<PublicReviewRow>("select * from public.public_reviews order by id"),
   ]);
 
   return tutors.map((row) => tutorRecordFromRows(row, subjects, locations, reviews));

@@ -1,5 +1,7 @@
 # TutorHaven.lk: development plan (v2)
 
+> **Update, December 2026:** the app moved from Supabase to Neon (Postgres, Neon Auth and Object Storage). Where this plan says Supabase, read Neon; the README has the current setup. The data model, RLS rules and migrations are unchanged and now live in `db/`.
+
 Dec 3, 2026 · @Mr TM
 
 ## Summary and goals

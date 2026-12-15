@@ -76,8 +76,8 @@ export function FormMessage({
 export function NotConnected() {
   return (
     <FormMessage tone="info">
-      Accounts are not available yet: Supabase is not connected. Set NEXT_PUBLIC_SUPABASE_URL and
-      NEXT_PUBLIC_SUPABASE_ANON_KEY (see the README).
+      Accounts are not available yet: the database and sign-in are not connected. Set DATABASE_URL,
+      NEON_AUTH_BASE_URL and NEON_AUTH_COOKIE_SECRET (see the README).
     </FormMessage>
   );
 }

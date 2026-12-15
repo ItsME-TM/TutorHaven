@@ -3,9 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requestOrigin } from "@/lib/auth";
+import { neonAuth } from "@/lib/neon-auth";
 import { safeNextPath } from "@/lib/safe-next";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { serverClient } from "@/lib/supabase/server";
 import { formString } from "@/lib/validation/tutor";
 
 function callbackUrl(origin: string, next: string) {
@@ -15,17 +14,17 @@ function callbackUrl(origin: string, next: string) {
 export async function sendMagicLink(form: FormData) {
   const next = safeNextPath(formString(form, "next"));
   const email = z.email().safeParse(formString(form, "email").trim().toLowerCase());
-  if (!isSupabaseConfigured) {
+  const auth = neonAuth();
+  if (!auth) {
     redirect("/login?error=not_configured");
   }
   if (!email.success) {
     redirect(`/login?error=email&next=${encodeURIComponent(next)}`);
   }
 
-  const supabase = await serverClient();
-  const { error } = await supabase.auth.signInWithOtp({
+  const { error } = await auth.signIn.magicLink({
     email: email.data,
-    options: { emailRedirectTo: callbackUrl(await requestOrigin(), next), shouldCreateUser: true },
+    callbackURL: callbackUrl(await requestOrigin(), next),
   });
   if (error) {
     console.error("Magic link failed", error.message);
@@ -36,25 +35,26 @@ export async function sendMagicLink(form: FormData) {
 
 export async function signInWithGoogle(form: FormData) {
   const next = safeNextPath(formString(form, "next"));
-  if (!isSupabaseConfigured) {
+  const auth = neonAuth();
+  if (!auth) {
     redirect("/login?error=not_configured");
   }
-  const supabase = await serverClient();
-  const { data, error } = await supabase.auth.signInWithOAuth({
+  const { data, error } = await auth.signIn.social({
     provider: "google",
-    options: { redirectTo: callbackUrl(await requestOrigin(), next) },
+    callbackURL: callbackUrl(await requestOrigin(), next),
   });
-  if (error || !data.url) {
+  const url = data && "url" in data && typeof data.url === "string" ? data.url : null;
+  if (error || !url) {
     console.error("Google sign-in failed", error?.message);
     redirect(`/login?error=google&next=${encodeURIComponent(next)}`);
   }
-  redirect(data.url);
+  redirect(url);
 }
 
 export async function signOut() {
-  if (isSupabaseConfigured) {
-    const supabase = await serverClient();
-    await supabase.auth.signOut();
+  const auth = neonAuth();
+  if (auth) {
+    await auth.signOut();
   }
   redirect("/");
 }

@@ -4,7 +4,7 @@ import {
   tutorRecordFromRows,
   type TutorLocationRow,
   type TutorRow,
-} from "./supabase-source";
+} from "./db-source";
 
 const ROW: TutorRow = {
   id: "t1",

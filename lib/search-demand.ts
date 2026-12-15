@@ -1,5 +1,6 @@
 import "server-only";
-import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { serviceDb } from "@/lib/db";
+import { isDatabaseConfigured } from "@/lib/db/env";
 
 /** Queries shorter than this say nothing useful about demand. */
 const MIN_QUERY_LENGTH = 2;
@@ -16,15 +17,11 @@ export function normalizeSearchQuery(query: string): string {
  */
 export async function recordSearch(query: string, resultCount: number): Promise<void> {
   const normalized = normalizeSearchQuery(query);
-  if (!isAdminClientConfigured || normalized.length < MIN_QUERY_LENGTH) {
+  if (!isDatabaseConfigured || normalized.length < MIN_QUERY_LENGTH) {
     return;
   }
   try {
-    const { error } = await adminClient().rpc("record_search", {
-      p_query: normalized,
-      p_result_count: resultCount,
-    });
-    if (error) console.error("recordSearch", error.message);
+    await serviceDb().exec("select public.record_search($1, $2)", [normalized, resultCount]);
   } catch (error) {
     console.error("recordSearch", error);
   }

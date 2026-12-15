@@ -6,8 +6,9 @@ import { Panel } from "@/components/dashboard/dashboard-shell";
 import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
+import { errorMessage } from "@/lib/db";
 import { searchPath } from "@/lib/routes";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 
 export const metadata: Metadata = { title: "Admin: search demand" };
 
@@ -34,17 +35,17 @@ export default function AdminSearchDemandPage() {
 }
 
 async function SearchDemand() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
-  const { data, error } = await supabase
-    .from("search_demand_30d")
-    .select("query, searches, latest_result_count, last_searched")
-    .order("searches", { ascending: false })
-    .limit(500);
-  if (error) {
-    return <p className="text-sm text-destructive">Could not load: {error.message}</p>;
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
+  let rows: DemandRow[];
+  try {
+    rows = await db.many<DemandRow>(
+      `select query, searches, latest_result_count, last_searched
+       from public.search_demand_30d order by searches desc limit 500`,
+    );
+  } catch (error) {
+    return <p className="text-sm text-destructive">Could not load: {errorMessage(error)}</p>;
   }
-  const rows = (data ?? []) as DemandRow[];
   const unmet = rows.filter((row) => row.latest_result_count <= FEW_RESULTS).slice(0, ROW_LIMIT);
 
   return (

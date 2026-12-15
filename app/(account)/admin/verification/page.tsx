@@ -9,7 +9,8 @@ import { Field, FormMessage, NotConnected, TextInput } from "@/components/forms/
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
-import { isSupabaseConfigured, VERIFICATION_BUCKET } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
+import { VERIFICATION_BUCKET, signedFileUrl } from "@/lib/storage";
 import { VERIFICATION_DOC_KINDS } from "@/lib/validation/public-forms";
 
 export const metadata: Metadata = { title: "Admin: verification" };
@@ -39,29 +40,35 @@ export default function AdminVerificationPage({ searchParams }: PageProps<"/admi
 }
 
 async function Requests({ searchParams }: Pick<PageProps<"/admin/verification">, "searchParams">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
   const { error } = await searchParams;
-  const { data } = await supabase
-    .from("verification_requests")
-    .select(
-      "id, tutor_id, doc_path, doc_kind, note, created_at, tutors(display_name, qualifications, status)",
-    )
-    .eq("status", "pending")
-    .order("created_at")
-    .limit(50);
-  const rows = (data ?? []) as unknown as RequestRow[];
+  const rows = await db.many<RequestRow>(
+    `select v.id, v.tutor_id, v.doc_path, v.doc_kind, v.note, v.created_at,
+       case when t.id is null then null
+         else json_build_object(
+           'display_name', t.display_name, 'qualifications', t.qualifications, 'status', t.status)
+       end as tutors
+     from public.verification_requests v left join public.tutors t on t.id = v.tutor_id
+     where v.status = 'pending'
+     order by v.created_at
+     limit 50`,
+  );
 
-  const signed =
-    rows.length === 0
-      ? []
-      : ((
-          await supabase.storage.from(VERIFICATION_BUCKET).createSignedUrls(
-            rows.map((row) => row.doc_path),
-            SIGNED_URL_SECONDS,
-          )
-        ).data ?? []);
-  const urlByPath = new Map(signed.map((item) => [item.path, item.signedUrl]));
+  // Short-lived links to the private documents (Neon Object Storage).
+  const urlByPath = new Map(
+    await Promise.all(
+      rows.map(
+        async (row) =>
+          [
+            row.doc_path,
+            await signedFileUrl(VERIFICATION_BUCKET, row.doc_path, SIGNED_URL_SECONDS).catch(
+              () => undefined,
+            ),
+          ] as const,
+      ),
+    ),
+  );
 
   return (
     <>

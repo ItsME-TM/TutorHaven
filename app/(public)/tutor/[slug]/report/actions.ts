@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { serviceDb } from "@/lib/db";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { tutorPath, tutorReportPath } from "@/lib/routes";
 import { checkPublicForm } from "@/lib/spam";
 import { formString, reportSchema } from "@/lib/validation/tutor";
@@ -24,30 +25,24 @@ export async function submitReport(form: FormData) {
     details: formString(form, "details"),
     reporterContact: formString(form, "contact"),
   });
-  if (!parsed.success || !isAdminClientConfigured) {
+  if (!parsed.success || !isDatabaseConfigured) {
     redirect(tutorPath(slug));
   }
 
-  const db = adminClient();
+  const db = serviceDb();
   const check = await checkPublicForm(db, "reports", form);
   if (!check.ok) {
     redirect(`${tutorReportPath(slug)}?invalid=${check.reason}`);
   }
-  const { data: tutor } = await db
-    .from("tutors")
-    .select("id")
-    .eq("slug", slug)
-    .eq("status", "live")
-    .maybeSingle<{ id: string }>();
-  if (tutor) {
-    const { error } = await db.from("reports").insert({
-      tutor_id: tutor.id,
-      reason: parsed.data.reason,
-      details: parsed.data.details,
-      reporter_contact: parsed.data.reporterContact,
-      ip_hash: check.ipHash,
-    });
-    if (error) console.error("submitReport", error.message);
+  try {
+    // Saves nothing unless the tutor is live.
+    await db.exec(
+      `insert into public.reports (tutor_id, reason, details, reporter_contact, ip_hash)
+       select id, $2, $3, $4, $5 from public.tutors where slug = $1 and status = 'live'`,
+      [slug, parsed.data.reason, parsed.data.details, parsed.data.reporterContact, check.ipHash],
+    );
+  } catch (error) {
+    console.error("submitReport", error);
   }
   redirect(`${tutorReportPath(slug)}/thanks`);
 }

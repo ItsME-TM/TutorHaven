@@ -1,10 +1,10 @@
 import type { PublicReview, TutorRecord } from "./types";
 
 /**
- * FAKE sample tutors for local development only, used until Supabase is set up.
+ * FAKE sample tutors for local development only, used in demo mode (no DATABASE_URL).
  * Names, phone numbers and bios are invented. Do not seed these into production.
  *
- * Subject / level / town ids refer to the CSV files in supabase/seed/.
+ * Subject / level / town ids refer to the CSV files in db/seed/.
  */
 
 // Ids used below, named so the data reads clearly.

@@ -1,15 +1,17 @@
 import type { NextConfig } from "next";
 
-// Tutor photos are served from Supabase Storage; allow that host for next/image.
-const supabaseHost = (() => {
+// Tutor photos are served from Neon Object Storage (the public tutor-photos
+// bucket); allow that host for next/image. See lib/storage-env.ts.
+const photoHost = (() => {
   try {
-    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname;
+    return new URL(process.env.STORAGE_PUBLIC_URL || process.env.AWS_ENDPOINT_URL_S3 || "")
+      .hostname;
   } catch {
     return null;
   }
 })();
 
-// Sent on every response. No CSP yet: Turnstile, MapLibre and Supabase Storage
+// Sent on every response. No CSP yet: Turnstile, MapLibre and Neon Object Storage
 // would each need allow-listing; add one once those hosts are settled.
 const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -50,8 +52,8 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "4.5mb" },
   },
   images: {
-    remotePatterns: supabaseHost
-      ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }]
+    remotePatterns: photoHost
+      ? [{ protocol: "https", hostname: photoHost, pathname: "/tutor-photos/**" }]
       : [],
   },
   // Off on purpose: public pages await params before any <Suspense>, so the first

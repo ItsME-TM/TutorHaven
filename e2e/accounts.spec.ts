@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// CI runs without Supabase (demo mode), so these check the pages degrade
-// cleanly. The full sign-in flow needs a Supabase project (see README).
+// CI runs without a database (demo mode), so these check the pages degrade
+// cleanly. The full sign-in flow needs a Neon project (see README).
 
 test("join page links tutors to sign-up or email", async ({ page }) => {
   await page.goto("/join");

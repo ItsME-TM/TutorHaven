@@ -3,8 +3,17 @@
 import { redirect } from "next/navigation";
 import { getSession, type Profile } from "@/lib/auth";
 import { CLASS_TYPES, MEDIUMS, type ClassType, type Medium } from "@/lib/data/types";
-import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
-import { PHOTO_BUCKET, VERIFICATION_BUCKET } from "@/lib/supabase/env";
+import { pgErrorCode, serviceDb } from "@/lib/db";
+import { neonAuth } from "@/lib/neon-auth";
+import {
+  PHOTO_BUCKET,
+  VERIFICATION_BUCKET,
+  isPhotoStorageReady,
+  isStorageConfigured,
+  listFiles,
+  putFile,
+  removeFiles,
+} from "@/lib/storage";
 import { z } from "zod";
 import {
   ENQUIRY_STATUSES,
@@ -37,11 +46,23 @@ async function sessionOrRedirect() {
 
 async function ownTutorOrRedirect() {
   const session = await sessionOrRedirect();
-  const tutor = await getOwnTutor(session.supabase, session.user.id);
+  const tutor = await getOwnTutor(session.db, session.user.id);
   if (!tutor) {
     redirect("/dashboard/profile/basics");
   }
   return { ...session, tutor };
+}
+
+/** Logs the error and returns false, so callers can show a friendly message. */
+async function attempt(label: string, work: () => Promise<unknown>): Promise<string | true> {
+  try {
+    await work();
+    return true;
+  } catch (error) {
+    const code = pgErrorCode(error);
+    if (code !== "23505") console.error(label, error);
+    return code ?? "error";
+  }
 }
 
 function afterSave(slug: string, status: string) {
@@ -53,7 +74,7 @@ function afterSave(slug: string, status: string) {
 // ---------- Step 1: basics (creates the profile the first time) ----------
 
 export async function saveBasics(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, user, profile } = await sessionOrRedirect();
+  const { db, user, profile } = await sessionOrRedirect();
   const parsed = basicsSchema.safeParse({
     displayName: formString(form, "displayName"),
     headline: formString(form, "headline"),
@@ -69,41 +90,55 @@ export async function saveBasics(_state: ActionState, form: FormData): Promise<A
     return { errors: issueMessages(parsed.error) };
   }
   const input = parsed.data;
-  const values = {
-    display_name: input.displayName,
-    headline: input.headline,
-    years_experience: input.yearsExperience,
-    qualifications: input.qualifications,
-    phone_public: input.phonePublic,
-    whatsapp: input.whatsapp,
-    facebook_url: input.facebookUrl,
-    youtube_url: input.youtubeUrl,
-  };
+  const values = [
+    input.displayName,
+    input.headline,
+    input.yearsExperience,
+    input.qualifications,
+    input.phonePublic,
+    input.whatsapp,
+    input.facebookUrl,
+    input.youtubeUrl,
+  ];
 
-  const existing = await getOwnTutor(supabase, user.id);
-  let result;
+  const existing = await getOwnTutor(db, user.id);
+  let result: string | true;
   if (existing) {
     // The URL is fixed once published (also enforced by a database trigger).
     const slug = existing.row.published_at ? existing.row.slug : input.slug;
-    result = await supabase
-      .from("tutors")
-      .update({ ...values, slug })
-      .eq("id", existing.row.id);
-    if (!result.error) afterSave(existing.row.slug, existing.row.status);
+    result = await attempt("saveBasics", () =>
+      db.exec(
+        `update public.tutors set display_name = $1, headline = $2, years_experience = $3,
+           qualifications = $4, phone_public = $5, whatsapp = $6, facebook_url = $7,
+           youtube_url = $8, slug = $9
+         where id = $10`,
+        [...values, slug, existing.row.id],
+      ),
+    );
+    if (result === true) afterSave(existing.row.slug, existing.row.status);
   } else {
-    result = await supabase
-      .from("tutors")
-      .insert({ ...values, slug: input.slug, user_id: user.id });
-    if (!result.error && !(profile as Profile).full_name) {
-      await supabase.from("profiles").update({ full_name: input.displayName }).eq("id", user.id);
-    }
+    result = await attempt("saveBasics", () =>
+      db.tx(async (tx) => {
+        await tx.exec(
+          `insert into public.tutors (display_name, headline, years_experience, qualifications,
+             phone_public, whatsapp, facebook_url, youtube_url, slug, user_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [...values, input.slug, user.id],
+        );
+        if (!(profile as Profile).full_name) {
+          await tx.exec("update public.profiles set full_name = $1 where id = $2", [
+            input.displayName,
+            user.id,
+          ]);
+        }
+      }),
+    );
   }
 
-  if (result.error) {
-    if (result.error.code === "23505") {
-      return { errors: ["That profile link is already taken. Try adding your town or subject."] };
-    }
-    console.error("saveBasics", result.error.message);
+  if (result === "23505") {
+    return { errors: ["That profile link is already taken. Try adding your town or subject."] };
+  }
+  if (result !== true) {
     return { errors: ["Could not save. Please try again."] };
   }
   redirect("/dashboard/profile/subjects");
@@ -112,7 +147,7 @@ export async function saveBasics(_state: ActionState, form: FormData): Promise<A
 // ---------- Step 2: subjects and grades ----------
 
 export async function saveSubjects(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const pairs = new Map<string, { subjectId: number; levelId: number }>();
   for (const rowKey of formStrings(form, "row")) {
     const subjectId = Number(formString(form, `subject-${rowKey}`));
@@ -127,20 +162,22 @@ export async function saveSubjects(_state: ActionState, form: FormData): Promise
     return { errors: issueMessages(parsed.error) };
   }
 
-  const removed = await supabase.from("tutor_subjects").delete().eq("tutor_id", tutor.row.id);
-  const inserted =
-    removed.error ??
-    (
-      await supabase.from("tutor_subjects").insert(
-        parsed.data.pairs.map((pair) => ({
-          tutor_id: tutor.row.id,
-          subject_id: pair.subjectId,
-          level_id: pair.levelId,
-        })),
-      )
-    ).error;
-  if (inserted) {
-    console.error("saveSubjects", inserted.message);
+  const saved = await attempt("saveSubjects", () =>
+    db.tx(async (tx) => {
+      await tx.exec("delete from public.tutor_subjects where tutor_id = $1", [tutor.row.id]);
+      await tx.exec(
+        `insert into public.tutor_subjects (tutor_id, subject_id, level_id)
+         select $1, pair.subject_id, pair.level_id
+         from unnest($2::smallint[], $3::smallint[]) as pair (subject_id, level_id)`,
+        [
+          tutor.row.id,
+          parsed.data.pairs.map((pair) => pair.subjectId),
+          parsed.data.pairs.map((pair) => pair.levelId),
+        ],
+      );
+    }),
+  );
+  if (saved !== true) {
     return { errors: ["Could not save your subjects. Please try again."] };
   }
   afterSave(tutor.row.slug, tutor.row.status);
@@ -156,7 +193,7 @@ function parseNumberOrNull(value: string): number | null {
 }
 
 export async function saveClasses(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const locations = formStrings(form, "loc").flatMap((key) => {
     const townId = Number(formString(form, `town-${key}`));
     if (!townId) return [];
@@ -188,40 +225,43 @@ export async function saveClasses(_state: ActionState, form: FormData): Promise<
   }
   const input = parsed.data;
 
-  const updated = await supabase
-    .from("tutors")
-    .update({
-      mediums: input.mediums,
-      class_types: input.classTypes,
-      fee_min_lkr: input.feeMinLkr,
-      fee_max_lkr: input.feeMaxLkr,
-      timetable: input.timetable,
-    })
-    .eq("id", tutor.row.id);
-  const removed =
-    updated.error ??
-    (await supabase.from("tutor_locations").delete().eq("tutor_id", tutor.row.id)).error;
-  const inserted =
-    removed ??
-    (input.locations.length === 0
-      ? null
-      : (
-          await supabase.from("tutor_locations").insert(
-            input.locations.map((location, index) => ({
-              tutor_id: tutor.row.id,
-              town_id: location.townId,
-              venue_name: location.venueName,
-              address_line: location.addressLine,
-              is_home_visit: location.isHomeVisit,
-              show_exact_location: location.showExactLocation,
-              venue_lat: location.venueLat,
-              venue_lng: location.venueLng,
-              sort: index,
-            })),
-          )
-        ).error);
-  if (inserted) {
-    console.error("saveClasses", inserted.message);
+  const saved = await attempt("saveClasses", () =>
+    db.tx(async (tx) => {
+      await tx.exec(
+        `update public.tutors
+         set mediums = $1, class_types = $2, fee_min_lkr = $3, fee_max_lkr = $4, timetable = $5
+         where id = $6`,
+        [
+          input.mediums,
+          input.classTypes,
+          input.feeMinLkr,
+          input.feeMaxLkr,
+          input.timetable,
+          tutor.row.id,
+        ],
+      );
+      await tx.exec("delete from public.tutor_locations where tutor_id = $1", [tutor.row.id]);
+      for (const [index, location] of input.locations.entries()) {
+        await tx.exec(
+          `insert into public.tutor_locations (tutor_id, town_id, venue_name, address_line,
+             is_home_visit, show_exact_location, venue_lat, venue_lng, sort)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            tutor.row.id,
+            location.townId,
+            location.venueName,
+            location.addressLine,
+            location.isHomeVisit,
+            location.showExactLocation,
+            location.venueLat,
+            location.venueLng,
+            index,
+          ],
+        );
+      }
+    }),
+  );
+  if (saved !== true) {
     return { errors: ["Could not save your classes. Please try again."] };
   }
   afterSave(tutor.row.slug, tutor.row.status);
@@ -231,40 +271,62 @@ export async function saveClasses(_state: ActionState, form: FormData): Promise<
 // ---------- Step 4: bio and photo ----------
 
 export async function saveBio(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const parsed = bioSchema.safeParse({ bio: formString(form, "bio") });
   if (!parsed.success) {
     return { errors: issueMessages(parsed.error) };
   }
-  const { error } = await supabase
-    .from("tutors")
-    .update({ bio: parsed.data.bio })
-    .eq("id", tutor.row.id);
-  if (error) {
-    console.error("saveBio", error.message);
+  const saved = await attempt("saveBio", () =>
+    db.exec("update public.tutors set bio = $1 where id = $2", [parsed.data.bio, tutor.row.id]),
+  );
+  if (saved !== true) {
     return { errors: ["Could not save your bio. Please try again."] };
   }
   afterSave(tutor.row.slug, tutor.row.status);
   redirect("/dashboard?saved=1");
 }
 
-/** Called by the photo uploader after the file is in storage. */
-export async function setPhoto(photoPath: string): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
-  const parsed = photoPathSchema.safeParse(photoPath);
-  if (!parsed.success || !photoPath.startsWith(`tutors/${tutor.row.id}/`)) {
+/** Largest photo the uploader may send. It resizes to 800 px WebP first (about 60 KB). */
+const MAX_PHOTO_BYTES = 512 * 1024;
+
+/**
+ * Saves the profile photo. The browser resizes it to WebP first; this checks
+ * the type and size, stores it in Neon's tutor-photos bucket under the tutor's
+ * own folder, points the profile at it and removes the previous photo.
+ */
+export async function uploadPhoto(form: FormData): Promise<ActionState> {
+  const { db, tutor } = await ownTutorOrRedirect();
+  if (!isPhotoStorageReady()) {
+    return { errors: ["Photo uploads are not set up yet."] };
+  }
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.type !== "image/webp" || file.size === 0) {
+    return { errors: ["Choose a JPG, PNG or WebP photo."] };
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    return { errors: ["That photo is too large. Try a smaller one."] };
+  }
+  const photoPath = `tutors/${tutor.row.id}/avatar-${Date.now()}.webp`;
+  if (!photoPathSchema.safeParse(photoPath).success) {
     return { errors: ["Unexpected photo path."] };
   }
+  try {
+    await putFile(PHOTO_BUCKET, photoPath, new Uint8Array(await file.arrayBuffer()), file.type);
+  } catch (error) {
+    console.error("uploadPhoto", error);
+    return { errors: ["Upload failed. Please try again."] };
+  }
+
   const previous = tutor.row.photo_path;
-  const { error } = await supabase
-    .from("tutors")
-    .update({ photo_path: photoPath })
-    .eq("id", tutor.row.id);
-  if (error) {
+  const saved = await attempt("uploadPhoto", () =>
+    db.exec("update public.tutors set photo_path = $1 where id = $2", [photoPath, tutor.row.id]),
+  );
+  if (saved !== true) {
+    await removeFiles(PHOTO_BUCKET, [photoPath]);
     return { errors: ["Could not save your photo. Please try again."] };
   }
   if (previous && previous !== photoPath) {
-    await supabase.storage.from(PHOTO_BUCKET).remove([previous]);
+    await removeFiles(PHOTO_BUCKET, [previous]);
   }
   afterSave(tutor.row.slug, tutor.row.status);
   return { message: "Photo saved." };
@@ -273,7 +335,7 @@ export async function setPhoto(photoPath: string): Promise<ActionState> {
 // ---------- Optional: tutor-written FAQ ----------
 
 export async function saveFaqs(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const parsed = faqsSchema.safeParse({
     faqs: Array.from({ length: MAX_TUTOR_FAQS }, (_, index) => ({
       question: formString(form, `question-${index}`),
@@ -283,12 +345,13 @@ export async function saveFaqs(_state: ActionState, form: FormData): Promise<Act
   if (!parsed.success) {
     return { errors: issueMessages(parsed.error) };
   }
-  const { error } = await supabase
-    .from("tutors")
-    .update({ faqs: parsed.data.faqs })
-    .eq("id", tutor.row.id);
-  if (error) {
-    console.error("saveFaqs", error.message);
+  const saved = await attempt("saveFaqs", () =>
+    db.exec("update public.tutors set faqs = $1::jsonb where id = $2", [
+      JSON.stringify(parsed.data.faqs),
+      tutor.row.id,
+    ]),
+  );
+  if (saved !== true) {
     return { errors: ["Could not save your questions. Please try again."] };
   }
   afterSave(tutor.row.slug, tutor.row.status);
@@ -298,7 +361,7 @@ export async function saveFaqs(_state: ActionState, form: FormData): Promise<Act
 // ---------- Review and account ----------
 
 export async function submitForReview(_state: ActionState, _form: FormData): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const { missing } = tutorProgress(tutor);
   if (missing.length > 0) {
     return { errors: [`Before sending for review, add ${missing.join(", ")}.`] };
@@ -306,53 +369,56 @@ export async function submitForReview(_state: ActionState, _form: FormData): Pro
   if (!["draft", "rejected"].includes(tutor.row.status)) {
     return { errors: ["Your profile is already in review or live."] };
   }
-  const { error } = await supabase
-    .from("tutors")
-    .update({ status: "pending" })
-    .eq("id", tutor.row.id);
-  if (error) {
-    console.error("submitForReview", error.message);
+  const saved = await attempt("submitForReview", () =>
+    db.exec("update public.tutors set status = 'pending' where id = $1", [tutor.row.id]),
+  );
+  if (saved !== true) {
     return { errors: ["Could not send for review. Please try again."] };
   }
   redirect("/dashboard?submitted=1");
 }
 
 export async function withdrawFromReview(): Promise<void> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   if (tutor.row.status === "pending") {
-    await supabase.from("tutors").update({ status: "draft" }).eq("id", tutor.row.id);
+    await db.exec("update public.tutors set status = 'draft' where id = $1", [tutor.row.id]);
   }
   redirect("/dashboard");
 }
 
 /** Deletes the account, profile, photos and stats (plan: legal and trust pages). */
 export async function deleteAccount(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { supabase, user } = await sessionOrRedirect();
+  const { db, user } = await sessionOrRedirect();
   if (formString(form, "confirm").trim().toUpperCase() !== "DELETE") {
     return { errors: ["Type DELETE to confirm."] };
   }
-  if (!isAdminClientConfigured) {
-    return { errors: ["Account deletion needs SUPABASE_SERVICE_ROLE_KEY on the server."] };
-  }
-  const tutor = await getOwnTutor(supabase, user.id);
-  const admin = adminClient();
-  if (tutor) {
+  const tutor = await getOwnTutor(db, user.id);
+  if (tutor && isStorageConfigured) {
     for (const bucket of [PHOTO_BUCKET, VERIFICATION_BUCKET]) {
-      const folder = `tutors/${tutor.row.id}`;
-      const { data: files } = await admin.storage.from(bucket).list(folder);
-      if (files && files.length > 0) {
-        await admin.storage.from(bucket).remove(files.map((file) => `${folder}/${file.name}`));
+      try {
+        await removeFiles(bucket, await listFiles(bucket, `tutors/${tutor.row.id}/`));
+      } catch (error) {
+        console.error("deleteAccount files", bucket, error);
       }
     }
   }
   // Cascades to profiles, tutors, subjects, locations, events, reports,
   // enquiries, reviews and verification requests.
-  const { error } = await admin.auth.admin.deleteUser(user.id);
-  if (error) {
-    console.error("deleteAccount", error.message);
+  const deleted = await attempt("deleteAccount", () =>
+    serviceDb().exec("delete from auth.users where id = $1", [user.id]),
+  );
+  if (deleted !== true) {
     return { errors: ["Could not delete your account. Email us and we will do it."] };
   }
-  await supabase.auth.signOut();
+  // Then the sign-in account itself at Neon Auth, which also ends the session.
+  const auth = neonAuth();
+  if (auth) {
+    const { error } = await auth.deleteUser({});
+    if (error) {
+      console.error("deleteAccount sign-in account", error.message);
+      await auth.signOut();
+    }
+  }
   if (tutor) {
     refreshPublicPages(tutor.row.slug);
   }
@@ -368,17 +434,18 @@ const enquiryStatusForm = z.object({
 
 /** Marks a message new, replied or archived. RLS + a column grant limit this to the owner and to the status column. */
 export async function setEnquiryStatus(form: FormData): Promise<void> {
-  const { supabase } = await ownTutorOrRedirect();
+  const { db } = await ownTutorOrRedirect();
   const parsed = enquiryStatusForm.safeParse({
     id: formString(form, "id"),
     status: formString(form, "status"),
   });
   if (parsed.success) {
-    const { error } = await supabase
-      .from("enquiries")
-      .update({ status: parsed.data.status })
-      .eq("id", parsed.data.id);
-    if (error) console.error("setEnquiryStatus", error.message);
+    await attempt("setEnquiryStatus", () =>
+      db.exec("update public.enquiries set status = $1 where id = $2", [
+        parsed.data.status,
+        parsed.data.id,
+      ]),
+    );
   }
   const view = formString(form, "view");
   redirect(
@@ -387,11 +454,12 @@ export async function setEnquiryStatus(form: FormData): Promise<void> {
 }
 
 export async function deleteEnquiry(form: FormData): Promise<void> {
-  const { supabase } = await ownTutorOrRedirect();
+  const { db } = await ownTutorOrRedirect();
   const id = z.uuid().safeParse(formString(form, "id"));
   if (id.success) {
-    const { error } = await supabase.from("enquiries").delete().eq("id", id.data);
-    if (error) console.error("deleteEnquiry", error.message);
+    await attempt("deleteEnquiry", () =>
+      db.exec("delete from public.enquiries where id = $1", [id.data]),
+    );
   }
   redirect("/dashboard/enquiries?view=archived");
 }
@@ -400,13 +468,13 @@ export async function deleteEnquiry(form: FormData): Promise<void> {
 
 /**
  * Uploads a qualification document to the private verification-docs bucket
- * (storage RLS: own folder only) and opens a request for an admin to check.
+ * (always under the tutor's own folder) and opens a request for an admin to check.
  */
 export async function requestVerification(
   _state: ActionState,
   form: FormData,
 ): Promise<ActionState> {
-  const { supabase, tutor } = await ownTutorOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const file = form.get("document");
   const parsed = verificationSchema.safeParse({
     docKind: formString(form, "docKind"),
@@ -419,29 +487,36 @@ export async function requestVerification(
   if (tutor.row.verified_at) {
     return { errors: ["Your profile is already verified."] };
   }
+  if (!isStorageConfigured) {
+    return { errors: ["Document uploads are not set up yet."] };
+  }
 
   const extension = VERIFICATION_FILE_TYPES[file.type];
   const docPath = `tutors/${tutor.row.id}/${parsed.data.docKind.replaceAll("_", "-")}-${Date.now()}.${extension}`;
-  const upload = await supabase.storage
-    .from(VERIFICATION_BUCKET)
-    .upload(docPath, file, { contentType: file.type, upsert: false });
-  if (upload.error) {
-    console.error("requestVerification upload", upload.error.message);
+  try {
+    await putFile(
+      VERIFICATION_BUCKET,
+      docPath,
+      new Uint8Array(await file.arrayBuffer()),
+      file.type,
+    );
+  } catch (error) {
+    console.error("requestVerification upload", error);
     return { errors: ["Could not upload the file. Please try again."] };
   }
 
-  const { error } = await supabase.from("verification_requests").insert({
-    tutor_id: tutor.row.id,
-    doc_path: docPath,
-    doc_kind: parsed.data.docKind,
-    note: parsed.data.note,
-  });
-  if (error) {
-    await supabase.storage.from(VERIFICATION_BUCKET).remove([docPath]);
-    if (error.code === "23505") {
+  const saved = await attempt("requestVerification", () =>
+    db.exec(
+      `insert into public.verification_requests (tutor_id, doc_path, doc_kind, note)
+       values ($1, $2, $3, $4)`,
+      [tutor.row.id, docPath, parsed.data.docKind, parsed.data.note],
+    ),
+  );
+  if (saved !== true) {
+    await removeFiles(VERIFICATION_BUCKET, [docPath]);
+    if (saved === "23505") {
       return { errors: ["You already have a document waiting for review."] };
     }
-    console.error("requestVerification", error.message);
     return { errors: ["Could not send your request. Please try again."] };
   }
   redirect("/dashboard/verification?sent=1");

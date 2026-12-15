@@ -12,7 +12,7 @@ import { REVIEWER_RELATION_LABELS } from "@/lib/reviews";
 import { tutorPath, tutorReviewPath } from "@/lib/routes";
 import { SPAM_MESSAGES } from "@/lib/spam";
 import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
-import { isAdminClientConfigured } from "@/lib/supabase/admin";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { GLASS_CARD } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 import { submitReview } from "./actions";
@@ -74,7 +74,7 @@ export default async function ReviewPage({
         Help other parents choose a class. Every review is read by our team before it appears on the
         profile. Your phone or email is never shown.
       </p>
-      {!isAdminClientConfigured && (
+      {!isDatabaseConfigured && (
         <FormMessage tone="info">Demo mode: reviews are not saved.</FormMessage>
       )}
       <Suspense>

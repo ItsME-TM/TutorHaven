@@ -8,7 +8,8 @@ import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
 import { countLiveTutorsByDistrict, getDistricts } from "@/lib/data";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import type { Queryable } from "@/lib/db";
+import { isBackendConfigured } from "@/lib/db/env";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -26,8 +27,8 @@ type QueueRow = {
 const QUEUE_COLUMNS =
   "id, slug, display_name, headline, status, needs_recheck, completeness, updated_at";
 
-function daysAgoIso(days: number): string {
-  return new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+async function count(db: Queryable, sql: string): Promise<number> {
+  return (await db.one<{ count: number }>(sql))?.count ?? 0;
 }
 
 export default function AdminPage() {
@@ -42,9 +43,8 @@ export default function AdminPage() {
 }
 
 async function AdminOverview() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
-  const weekAgo = daysAgoIso(7);
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
 
   const [
     pending,
@@ -57,29 +57,31 @@ async function AdminOverview() {
     pendingReviews,
     pendingVerifications,
   ] = await Promise.all([
-    supabase.from("tutors").select(QUEUE_COLUMNS).eq("status", "pending").order("updated_at"),
-    supabase
-      .from("tutors")
-      .select(QUEUE_COLUMNS)
-      .eq("status", "live")
-      .eq("needs_recheck", true)
-      .order("updated_at"),
-    supabase.from("tutors").select("status"),
-    supabase.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
-    supabase.from("tutors").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    db.many<QueueRow>(
+      `select ${QUEUE_COLUMNS} from public.tutors where status = 'pending' order by updated_at`,
+    ),
+    db.many<QueueRow>(
+      `select ${QUEUE_COLUMNS} from public.tutors
+       where status = 'live' and needs_recheck order by updated_at`,
+    ),
+    db.many<{ status: string; count: number }>(
+      "select status, count(*)::int as count from public.tutors group by status",
+    ),
+    count(db, "select count(*)::int as count from public.reports where status = 'open'"),
+    count(
+      db,
+      "select count(*)::int as count from public.tutors where created_at >= now() - interval '7 days'",
+    ),
     countLiveTutorsByDistrict(),
     getDistricts(),
-    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    supabase
-      .from("verification_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending"),
+    count(db, "select count(*)::int as count from public.reviews where status = 'pending'"),
+    count(
+      db,
+      "select count(*)::int as count from public.verification_requests where status = 'pending'",
+    ),
   ]);
 
-  const byStatus = new Map<string, number>();
-  for (const row of (statusRows.data ?? []) as { status: string }[]) {
-    byStatus.set(row.status, (byStatus.get(row.status) ?? 0) + 1);
-  }
+  const byStatus = new Map(statusRows.map((row) => [row.status, row.count]));
   const districtName = new Map(districts.map((district) => [district.slug, district.nameEn]));
 
   return (
@@ -99,37 +101,33 @@ async function AdminOverview() {
           href="/admin/reports"
           className="rounded-xl border bg-card/85 p-3 hover:border-primary/50"
         >
-          <div className="text-2xl font-bold">{openReports.count ?? 0}</div>
+          <div className="text-2xl font-bold">{openReports}</div>
           <div className="text-sm text-muted-foreground">Open reports</div>
         </Link>
         <Link
           href="/admin/reviews"
           className="rounded-xl border bg-card/85 p-3 hover:border-primary/50"
         >
-          <div className="text-2xl font-bold">{pendingReviews.count ?? 0}</div>
+          <div className="text-2xl font-bold">{pendingReviews}</div>
           <div className="text-sm text-muted-foreground">Reviews to check</div>
         </Link>
         <Link
           href="/admin/verification"
           className="rounded-xl border bg-card/85 p-3 hover:border-primary/50"
         >
-          <div className="text-2xl font-bold">{pendingVerifications.count ?? 0}</div>
+          <div className="text-2xl font-bold">{pendingVerifications}</div>
           <div className="text-sm text-muted-foreground">Documents to verify</div>
         </Link>
         <div className="rounded-xl border bg-card/85 p-3">
-          <div className="text-2xl font-bold">{newThisWeek.count ?? 0}</div>
+          <div className="text-2xl font-bold">{newThisWeek}</div>
           <div className="text-sm text-muted-foreground">Sign-ups this week</div>
         </div>
       </div>
 
-      <Queue
-        title="Waiting for review"
-        rows={(pending.data ?? []) as QueueRow[]}
-        empty="Nothing to review."
-      />
+      <Queue title="Waiting for review" rows={pending} empty="Nothing to review." />
       <Queue
         title="Live profiles with edits to recheck"
-        rows={(recheck.data ?? []) as QueueRow[]}
+        rows={recheck}
         empty="No edits to recheck."
       />
 

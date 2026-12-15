@@ -29,9 +29,9 @@ import { whatsappShareHref } from "@/lib/format";
 import { canUse } from "@/lib/plans";
 import { absoluteUrl, tutorPath, tutorQrPath, tutorReviewPath, tutorSharePath } from "@/lib/routes";
 import { site } from "@/lib/site";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor, tutorProgress } from "@/lib/tutor-account";
-import { parseTutorFaqs } from "@/lib/data/supabase-source";
+import { parseTutorFaqs } from "@/lib/data/db-source";
 import { cn } from "@/lib/utils";
 import { submitForReview, withdrawFromReview } from "./actions";
 
@@ -77,10 +77,10 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
 }
 
 async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchParams">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
+  if (!isBackendConfigured) return <NotConnected />;
   const params = await searchParams;
-  const { supabase, user, profile } = await requireSession("/dashboard");
-  const tutor = await getOwnTutor(supabase, user.id);
+  const { db, user, profile } = await requireSession("/dashboard");
+  const tutor = await getOwnTutor(db, user.id);
   const isAdmin = profile.role === "admin";
 
   if (!tutor) {
@@ -108,25 +108,26 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
   const status = STATUS[row.status] ?? STATUS.draft;
   const isLive = row.status === "live";
   const profileUrl = absoluteUrl(tutorPath(row.slug));
-  const [{ data: stats }, newEnquiries, pendingVerification, { data: reviewRows }] =
-    await Promise.all([
-      supabase
-        .rpc("tutor_stats", { p_tutor_id: row.id, p_days: 30 })
-        .maybeSingle<{ views: number; calls: number; whatsapps: number; enquiries: number }>(),
-      supabase
-        .from("enquiries")
-        .select("id", { count: "exact", head: true })
-        .eq("tutor_id", row.id)
-        .eq("status", "new"),
-      supabase
-        .from("verification_requests")
-        .select("id", { count: "exact", head: true })
-        .eq("tutor_id", row.id)
-        .eq("status", "pending"),
-      supabase.from("public_reviews").select("rating").eq("tutor_id", row.id),
-    ]);
-  const rating = ratingSummary((reviewRows ?? []) as { rating: number }[]);
-  const newMessageCount = newEnquiries.count ?? 0;
+  const [stats, counts, reviewRows] = await Promise.all([
+    db.one<{ views: number; calls: number; whatsapps: number; enquiries: number }>(
+      "select * from public.tutor_stats($1, 30)",
+      [row.id],
+    ),
+    db.one<{ new_enquiries: number; pending_verification: number }>(
+      `select
+         (select count(*)::int from public.enquiries
+          where tutor_id = $1 and status = 'new') as new_enquiries,
+         (select count(*)::int from public.verification_requests
+          where tutor_id = $1 and status = 'pending') as pending_verification`,
+      [row.id],
+    ),
+    db.many<{ rating: number }>("select rating from public.public_reviews where tutor_id = $1", [
+      row.id,
+    ]),
+  ]);
+  const rating = ratingSummary(reviewRows);
+  const newMessageCount = counts?.new_enquiries ?? 0;
+  const pendingVerificationCount = counts?.pending_verification ?? 0;
 
   return (
     <>
@@ -289,7 +290,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
               <VerifiedBadge className="w-fit" />
             ) : (
               <p className="text-sm text-muted-foreground">
-                {(pendingVerification.count ?? 0) > 0
+                {pendingVerificationCount > 0
                   ? "Your document is waiting for review."
                   : "Upload a certificate to show parents your qualification was checked."}
               </p>
@@ -300,7 +301,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
               >
                 <BadgeCheck aria-hidden />
-                {(pendingVerification.count ?? 0) > 0 ? "See status" : "Get verified"}
+                {pendingVerificationCount > 0 ? "See status" : "Get verified"}
               </Link>
             )}
           </Panel>

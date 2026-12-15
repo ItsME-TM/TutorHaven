@@ -6,7 +6,7 @@ import { Field, FormMessage, NotConnected, Select, TextArea } from "@/components
 import { Skeleton } from "@/components/ui/skeleton";
 import { VerifiedBadge } from "@/components/verified-badge";
 import { requireSession } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { VERIFICATION_DOC_KINDS, VERIFICATION_FILE_TYPES } from "@/lib/validation/public-forms";
 import { requestVerification } from "../actions";
@@ -35,10 +35,10 @@ export default function VerificationPage({ searchParams }: PageProps<"/dashboard
 async function Verification({
   searchParams,
 }: Pick<PageProps<"/dashboard/verification">, "searchParams">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
+  if (!isBackendConfigured) return <NotConnected />;
   const params = await searchParams;
-  const { supabase, user } = await requireSession("/dashboard/verification");
-  const tutor = await getOwnTutor(supabase, user.id);
+  const { db, user } = await requireSession("/dashboard/verification");
+  const tutor = await getOwnTutor(db, user.id);
   if (!tutor) {
     return (
       <Panel>
@@ -47,13 +47,11 @@ async function Verification({
     );
   }
 
-  const { data } = await supabase
-    .from("verification_requests")
-    .select("id, doc_kind, status, admin_note, created_at")
-    .eq("tutor_id", tutor.row.id)
-    .order("created_at", { ascending: false })
-    .limit(5);
-  const requests = (data ?? []) as RequestRow[];
+  const requests = await db.many<RequestRow>(
+    `select id, doc_kind, status, admin_note, created_at from public.verification_requests
+     where tutor_id = $1 order by created_at desc limit 5`,
+    [tutor.row.id],
+  );
   const pending = requests.find((request) => request.status === "pending");
   const lastRejected = requests[0]?.status === "rejected" ? requests[0] : null;
 

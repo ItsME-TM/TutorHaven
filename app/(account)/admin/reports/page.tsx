@@ -7,7 +7,7 @@ import { Panel } from "@/components/dashboard/dashboard-shell";
 import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 
 export const metadata: Metadata = { title: "Admin: reports" };
 
@@ -28,15 +28,18 @@ type Row = ReportRow & {
 };
 
 async function OpenReports() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
-  const { data } = await supabase
-    .from("reports")
-    .select("*, tutors(display_name, status)")
-    .eq("status", "open")
-    .order("created_at", { ascending: false })
-    .limit(200);
-  const rows = (data ?? []) as Row[];
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
+  const rows = await db.many<Row>(
+    `select r.*,
+       case when t.id is null then null
+         else json_build_object('display_name', t.display_name, 'status', t.status)
+       end as tutors
+     from public.reports r left join public.tutors t on t.id = r.tutor_id
+     where r.status = 'open'
+     order by r.created_at desc
+     limit 200`,
+  );
 
   const byTutor = new Map<string, Row[]>();
   for (const row of rows) {

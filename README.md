@@ -1,15 +1,15 @@
 # TutorHaven
 
-SEO-first directory and interactive map of Sri Lankan tutors. Next.js 16 (App Router) + Supabase (Postgres, Auth, Storage), deployed on Vercel. The full product plan is in [docs/PLAN.md](docs/PLAN.md); rules for contributors (and Claude Code) are in [CLAUDE.md](CLAUDE.md).
+SEO-first directory and interactive map of Sri Lankan tutors. Next.js 16 (App Router) + Neon (Postgres, Neon Auth, Object Storage), deployed on Vercel. The full product plan is in [docs/PLAN.md](docs/PLAN.md); rules for contributors (and Claude Code) are in [CLAUDE.md](CLAUDE.md).
 
-Without Supabase settings the site runs in **demo mode** with fake sample tutors, so it always builds. Add the Supabase settings below to switch on real profiles, sign-in, the tutor dashboard and the admin area.
+Without `DATABASE_URL` the site runs in **demo mode** with fake sample tutors, so it always builds. Add the Neon settings below to switch on real profiles, sign-in, the tutor dashboard and the admin area.
 
 ## What is in the app
 
 | Area                        | Paths                                                                                                                                                       | Notes                                                                                                                                                                   |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Public SEO pages            | `/`, `/tutor/[slug]`, `/[subject]-tuition/[town]/[level]`, `/tuition-in/[town]`, `/district/[district]`, `/online/...`, `/map`, `/search`                   | Cached Server Components, revalidated with cache tags when tutors or admins save                                                                                        |
-| Sign-in                     | `/login`, `/auth/callback`                                                                                                                                  | Google and email magic link (`@supabase/ssr`)                                                                                                                           |
+| Sign-in                     | `/login`, `/auth/callback`                                                                                                                                  | Google and email magic link (Neon Auth, `@neon/auth`)                                                                                                                   |
 | Tutor dashboard             | `/dashboard`, `/dashboard/profile/{basics,subjects,classes,photo}`, `/dashboard/delete`                                                                     | 4-step profile wizard, photo upload (resized to WebP in the browser), completeness score with tips, send for review, 30-day stats, share kit with QR, delete account    |
 | Admin                       | `/admin`, `/admin/tutors`, `/admin/reports`, `/admin/taxonomy`, `/admin/audit`                                                                              | Review queue, approve / reject with reason / suspend / restore, recheck list for edited live profiles, reports, add subjects and towns, audit log                       |
 | Tracking                    | `/api/track`                                                                                                                                                | Profile views (1x1 image) and Call / WhatsApp taps (`<a ping>`), no client JavaScript                                                                                   |
@@ -27,80 +27,66 @@ Without Supabase settings the site runs in **demo mode** with fake sample tutors
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in the brand values; Supabase is optional
+cp .env.example .env.local   # fill in the brand values; Neon is optional
 npm run dev
 ```
 
 Checks: `npm run lint && npm run typecheck && npm test && npm run test:e2e`.
 
-## Supabase setup
+## Neon setup
 
 ### 1. Create the project
 
-Create a project at [supabase.com](https://supabase.com) in the **Mumbai (ap-south-1)** or **Singapore** region (closest to Sri Lanka).
+Create a project at [neon.com](https://neon.com) in the **AWS Asia Pacific (Singapore)** region (closest to Sri Lanka).
 
 ### 2. Create the database
 
-Pick one way.
-
-**A. Supabase CLI (recommended)**
+Copy the connection strings from **Connect** in the Neon Console into `.env.local`: the pooled one (host contains `-pooler`) as `DATABASE_URL`, and the direct one as `DATABASE_URL_UNPOOLED`. Then run:
 
 ```bash
-npx supabase login
-npx supabase link --project-ref <your-project-ref>
-npm run db:push            # = supabase db push --include-seed
+npm run db:push     # setup + every new migration + taxonomy seed
 ```
 
-**B. SQL editor in the dashboard**
+`npm run db:push` (scripts/db-migrate.mjs) first runs `db/neon-compat.sql`, which adds the `anon`, `authenticated` and `service_role` roles, `auth.uid()` and the `auth.users` table that the migrations and their RLS rules expect. It then runs each file in `db/migrations` that has not run yet (recorded in `meta.schema_migrations`) and loads `db/seed.sql` (25 districts, 57 towns, 30 subjects, 8 levels). Running it again only applies new files. `npm run db:migrate` does the same without the seed.
 
-Open SQL Editor and run these files in order, each as its own query:
-
-1. `supabase/migrations/20261209000100_taxonomy.sql`
-2. `supabase/migrations/20261209000200_profiles_and_tutors.sql`
-3. `supabase/migrations/20261209000300_tracking_reports_audit.sql`
-4. `supabase/migrations/20261209000400_storage.sql`
-5. `supabase/migrations/20261210000100_enquiries.sql`
-6. `supabase/migrations/20261210000200_reviews.sql`
-7. `supabase/migrations/20261210000300_verification.sql`
-8. `supabase/migrations/20261210000400_report_rate_limit.sql`
-9. `supabase/migrations/20261211000100_faqs_and_search_demand.sql`
-10. `supabase/seed.sql` (25 districts, 57 towns, 30 subjects, 8 levels)
-
-**Already ran earlier migrations?** With the CLI, `npm run db:push` applies only the new files. In the SQL editor, run only the files you have not run yet, in order (round two added files 5 to 8, round three added file 9); do not run the seed again.
-
-Optional: run `supabase/tests/rls_checks.sql` to prove the security rules. It runs in a transaction that is rolled back, and ends with `All RLS checks passed`.
+Optional: run `db/tests/rls_checks.sql` (psql or the Neon SQL editor) to prove the security rules. It runs in a transaction that is rolled back, and ends with `All RLS checks passed`.
 
 What the migrations create:
 
 - Tables: `districts`, `towns`, `subjects`, `levels`, `profiles`, `tutors`, `tutor_subjects`, `tutor_locations`, `events`, `reports`, `audit_log`, `enquiries`, `reviews`, `verification_requests`, plus the `public_tutor_locations` and `public_reviews` views.
 - Row Level Security on every table. Visitors only see live tutors; private addresses never leave the database unless the tutor ticks "show exact location".
 - Triggers: a profile row for every sign-up; tutors cannot make themselves live or change protected columns; completeness score and `updated_at` are kept up to date; edits to a live profile's name, photo or bio flag it for recheck; 3 open reports hide a profile.
-- Storage bucket `tutor-photos` (public read, 512 KB limit, owners write only their own folder).
-- Storage bucket `verification-docs` (private, 4 MB limit, PDF or image; only the owner and admins can read a file).
 - Enquiries can only be read by the tutor they were sent to (who can change only their status); reviews are written by the server as `pending`, and visitors only see approved ones without the reviewer's contact; tutors cannot set `verified_at` themselves.
 
-When you change a seed CSV in `supabase/seed/`, run `npm run db:seed-sql` to rebuild `supabase/seed.sql`.
+How the app uses it (lib/db): every query runs in a short transaction as `anon` (public pages), as `authenticated` with `auth.uid()` set to the signed-in tutor (dashboard and admin, so RLS applies), or as the database owner for server-only work after the caller is checked (tracking, public forms, account deletion).
 
-### 3. Auth settings
+When you change a seed CSV in `db/seed/`, run `npm run db:seed-sql` to rebuild `db/seed.sql`.
 
-In **Authentication > URL Configuration**:
+### 3. Sign-in (Neon Auth)
 
-- **Site URL**: your production URL, e.g. `https://tutorhaven.lk` (or your `*.vercel.app` URL for now).
-- **Redirect URLs**: add
-  - `https://<your-domain>/auth/callback`
-  - `https://*-<your-vercel-team>.vercel.app/**` (preview deployments)
-  - `http://localhost:3000/**` (local development)
+In the Neon Console, open **Auth** and turn it on for the project. Then:
 
-In **Authentication > Providers**:
+- Copy the Auth URL into `NEON_AUTH_BASE_URL`.
+- Set `NEON_AUTH_COOKIE_SECRET` to at least 32 random characters (`openssl rand -base64 32`). It signs the session cookie.
+- Turn on the **magic link** sign-in method (email).
+- Google: Neon's shared Google keys only work for testing. For production, create an OAuth client in Google Cloud Console (APIs & Services > Credentials > OAuth client ID, type "Web application"), add the redirect URI that Neon shows on its Google provider settings, and paste the client ID and secret into Neon.
+- Add your domains to the trusted domains list: your production URL, `http://localhost:3000` and your Vercel preview URLs.
 
-- **Email** is on by default (magic link). The link must be opened in the same browser that asked for it.
-- **Google**: create an OAuth client in Google Cloud Console (APIs & Services > Credentials > OAuth client ID, type "Web application"), add the callback URL that Supabase shows on the Google provider page as an authorised redirect URI, then paste the client ID and secret into Supabase.
+Sign-in runs through this site: `/api/auth/*` passes requests to Neon Auth, `proxy.ts` finishes the Google sign-in and guards `/dashboard` and `/admin`, and `/auth/callback` continues to the page the tutor asked for. The first time someone signs in, the app adds their row to `auth.users`, which creates their profile.
 
-The free Supabase email service sends only a few emails an hour. Before launch, add your own SMTP (Authentication > Emails > SMTP settings), for example Resend.
+### 4. Photo and document storage (Neon Object Storage)
 
-### 4. Make yourself an admin
+In the Neon Console, open **Storage** for the project's main branch and:
 
-Sign in once on the site, then run in the SQL editor:
+- Create a bucket `tutor-photos` with access level **public_read** (photos load straight from Neon).
+- Create a bucket `verification-docs` and keep it **private**. Admins open documents with 10-minute signed links.
+- Create an access key and set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3` (the branch's storage endpoint) and `AWS_REGION`.
+
+Uploads go through Server Actions, which check the tutor, the file type and size (photos up to 512 KB after the browser resizes them, documents up to 4 MB) and always write inside the tutor's own `tutors/<id>/` folder. No storage key ever reaches the browser.
+
+### 5. Make yourself an admin
+
+Sign in once on the site, then run in the Neon SQL editor:
 
 ```sql
 update public.profiles set role = 'admin' where email = 'you@example.com';
@@ -112,20 +98,23 @@ The dashboard then shows an "Admin area" button.
 
 Set these in `.env.local` locally and in **Vercel > Project > Settings > Environment Variables** (Production and Preview).
 
-| Variable                                                 | Required                                   | Where to find it                                                                                                                              |
-| -------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_NAME`                                  | Yes                                        | Brand name, e.g. `TutorHaven`                                                                                                                 |
-| `NEXT_PUBLIC_SITE_URL`                                   | Yes                                        | Production URL, e.g. `https://tutorhaven.lk`                                                                                                  |
-| `NEXT_PUBLIC_SITE_TAGLINE`                               | Yes                                        | e.g. `Find trusted tutors near you`                                                                                                           |
-| `NEXT_PUBLIC_CONTACT_EMAIL`                              | Yes                                        | Public contact email                                                                                                                          |
-| `NEXT_PUBLIC_DEFAULT_LOCALE`                             | Yes                                        | `en-LK`                                                                                                                                       |
-| `NEXT_PUBLIC_SUPABASE_URL`                               | For real data                              | Supabase > Project Settings > API > Project URL                                                                                               |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`                          | For real data                              | Same page, `anon` / publishable key (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` also works)                                                       |
-| `SUPABASE_SERVICE_ROLE_KEY`                              | For tracking, reports and account deletion | Same page, `service_role` / secret key. Server only; never prefix it with `NEXT_PUBLIC_` (`SUPABASE_SECRET_KEY` also works)                   |
-| `RESEND_API_KEY`, `EMAIL_FROM`                           | Optional                                   | Sends "profile approved / needs changes", "new message from a parent" and "verified / not verified" emails                                    |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional                                   | Cloudflare Turnstile on the report, message and review forms. Both must be set; without them the forms use only the honeypot and hourly limit |
-| `IP_HASH_SALT`                                           | Optional                                   | Any long random string. Salts the daily IP hash used for the hourly limit; falls back to the service-role key                                 |
-| `INDEXNOW_KEY`                                           | Optional                                   | Any 8 to 128 letters, digits or dashes (e.g. a UUID). When set, Bing and Yandex are pinged whenever a tutor profile changes; see below        |
+| Variable                                                 | Required                         | Where to find it                                                                                                                              |
+| -------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_NAME`                                  | Yes                              | Brand name, e.g. `TutorHaven`                                                                                                                 |
+| `NEXT_PUBLIC_SITE_URL`                                   | Yes                              | Production URL, e.g. `https://tutorhaven.lk`                                                                                                  |
+| `NEXT_PUBLIC_SITE_TAGLINE`                               | Yes                              | e.g. `Find trusted tutors near you`                                                                                                           |
+| `NEXT_PUBLIC_CONTACT_EMAIL`                              | Yes                              | Public contact email                                                                                                                          |
+| `NEXT_PUBLIC_DEFAULT_LOCALE`                             | Yes                              | `en-LK`                                                                                                                                       |
+| `DATABASE_URL`                                           | For real data                    | Neon Console > Connect, pooled connection string (host contains `-pooler`)                                                                    |
+| `DATABASE_URL_UNPOOLED`                                  | Optional                         | Same page, direct connection string. Used by `npm run db:push` when set                                                                       |
+| `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`          | For sign-in, dashboard and admin | Neon Console > Auth; the secret is any 32+ random characters                                                                                  |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`             | For photo and document uploads   | Neon Console > Storage > access keys. Server only; never prefix them with `NEXT_PUBLIC_`                                                      |
+| `AWS_ENDPOINT_URL_S3`, `AWS_REGION`                      | For photo and document uploads   | The storage endpoint of the project's main branch, and its region (e.g. `ap-southeast-1`)                                                     |
+| `STORAGE_PUBLIC_URL`                                     | Optional                         | Serve photos from another address (a CDN in front of the bucket, for example). Defaults to `AWS_ENDPOINT_URL_S3`                              |
+| `RESEND_API_KEY`, `EMAIL_FROM`                           | Optional                         | Sends "profile approved / needs changes", "new message from a parent" and "verified / not verified" emails                                    |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Optional                         | Cloudflare Turnstile on the report, message and review forms. Both must be set; without them the forms use only the honeypot and hourly limit |
+| `IP_HASH_SALT`                                           | Optional                         | Any long random string. Salts the daily IP hash used for the hourly limit; falls back to `NEON_AUTH_COOKIE_SECRET`                            |
+| `INDEXNOW_KEY`                                           | Optional                         | Any 8 to 128 letters, digits or dashes (e.g. a UUID). When set, Bing and Yandex are pinged whenever a tutor profile changes; see below        |
 
 `NEXT_PUBLIC_*` values are baked in at build time, so redeploy after changing them.
 
@@ -133,8 +122,8 @@ Set these in `.env.local` locally and in **Vercel > Project > Settings > Environ
 
 1. Import the GitHub repo in Vercel (framework: Next.js, default build settings).
 2. Add the environment variables above.
-3. Optional: Settings > Functions > Function Region: `bom1` (Mumbai) or `sin1` (Singapore), the same region as Supabase.
-4. Deploy. The build reads live tutors from Supabase; with an empty database it still builds and every tutor page simply 404s until the first tutor is approved.
+3. Optional: Settings > Functions > Function Region: `bom1` (Mumbai) or `sin1` (Singapore), the same region as Neon.
+4. Deploy. The build reads live tutors from Neon; with an empty database it still builds and every tutor page simply 404s until the first tutor is approved.
 
 ## Testing the full flow after deploy
 

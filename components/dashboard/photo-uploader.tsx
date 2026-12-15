@@ -5,9 +5,7 @@ import { Camera, Loader2 } from "lucide-react";
 import { FormMessage } from "@/components/forms/fields";
 import { TutorAvatar } from "@/components/tutor-avatar";
 import { Button } from "@/components/ui/button";
-import { setPhoto } from "@/app/(account)/dashboard/actions";
-import { browserClient } from "@/lib/supabase/browser";
-import { PHOTO_BUCKET } from "@/lib/supabase/env";
+import { uploadPhoto } from "@/app/(account)/dashboard/actions";
 
 const MAX_SIDE = 800;
 const QUALITY = 0.82;
@@ -30,16 +28,8 @@ async function resizeToWebp(file: File): Promise<Blob> {
   );
 }
 
-/** The one direct client write allowed (CLAUDE.md): the tutor's own photo. */
-export function PhotoUploader({
-  tutorId,
-  name,
-  photoUrl,
-}: {
-  tutorId: string;
-  name: string;
-  photoUrl: string | null;
-}) {
+/** Resizes the tutor's photo on their phone, then saves it with a Server Action. */
+export function PhotoUploader({ name, photoUrl }: { name: string; photoUrl: string | null }) {
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState(photoUrl);
   const [error, setError] = useState<string | null>(null);
@@ -57,12 +47,9 @@ export function PhotoUploader({
     startTransition(async () => {
       try {
         const blob = await resizeToWebp(file);
-        const path = `tutors/${tutorId}/avatar-${Date.now()}.webp`;
-        const { error: uploadError } = await browserClient()
-          .storage.from(PHOTO_BUCKET)
-          .upload(path, blob, { contentType: "image/webp", upsert: false });
-        if (uploadError) throw new Error(uploadError.message);
-        const result = await setPhoto(path);
+        const form = new FormData();
+        form.set("photo", new File([blob], "photo.webp", { type: "image/webp" }));
+        const result = await uploadPhoto(form);
         if (result.errors) throw new Error(result.errors[0]);
         setPreview(URL.createObjectURL(blob));
         setMessage(result.message ?? "Photo saved.");

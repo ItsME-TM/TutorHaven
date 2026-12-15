@@ -1,6 +1,6 @@
 /**
  * Profile completeness score with tips for the dashboard. The weights match
- * public.tutor_completeness() in supabase/migrations, which stores the score
+ * public.tutor_completeness() in db/migrations, which stores the score
  * the listing order uses.
  */
 export type CompletenessInput = {

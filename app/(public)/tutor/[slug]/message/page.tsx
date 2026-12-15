@@ -10,7 +10,7 @@ import { getLiveTutorBySlug, getLiveTutorSlugs } from "@/lib/data";
 import { tutorMessagePath, tutorPath } from "@/lib/routes";
 import { SPAM_MESSAGES } from "@/lib/spam";
 import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
-import { isAdminClientConfigured } from "@/lib/supabase/admin";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { GLASS_CARD } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 import { sendEnquiry } from "./actions";
@@ -69,7 +69,7 @@ export default async function MessagePage({
         Ask about classes, fees or free places. {tutor.displayName} gets your message and contact
         details and replies by phone, WhatsApp or email.
       </p>
-      {!isAdminClientConfigured && (
+      {!isDatabaseConfigured && (
         <FormMessage tone="info">Demo mode: messages are not delivered.</FormMessage>
       )}
       <Suspense>

@@ -9,6 +9,17 @@ import { approvalEmail, rejectionEmail, sendEmail, verificationEmail } from "@/l
 import { absoluteUrl, tutorPath } from "@/lib/routes";
 import { formString } from "@/lib/validation/tutor";
 
+/** Runs a write and logs (instead of throwing) any database error. */
+async function attempt(label: string, work: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await work();
+    return true;
+  } catch (error) {
+    console.error(label, error);
+    return false;
+  }
+}
+
 /**
  * Admin Server Actions. Every one re-checks the admin role, writes as the
  * signed-in admin (RLS + is_admin()), and records an audit_log row.
@@ -31,14 +42,13 @@ async function audit(
   targetId: string,
   note = "",
 ) {
-  const { error } = await session.supabase.from("audit_log").insert({
-    actor_id: session.user.id,
-    action,
-    target_type: targetType,
-    target_id: targetId,
-    note,
-  });
-  if (error) console.error("audit", error.message);
+  await attempt("audit", () =>
+    session.db.exec(
+      `insert into public.audit_log (actor_id, action, target_type, target_id, note)
+       values ($1, $2, $3, $4, $5)`,
+      [session.user.id, action, targetType, targetId, note],
+    ),
+  );
 }
 
 function back(form: FormData, fallback = "/admin") {
@@ -47,19 +57,19 @@ function back(form: FormData, fallback = "/admin") {
 }
 
 async function loadTutor(session: Session, id: string) {
-  const { data } = await session.supabase
-    .from("tutors")
-    .select("id, slug, display_name, status, user_id, profiles(email)")
-    .eq("id", id)
-    .maybeSingle<{
-      id: string;
-      slug: string;
-      display_name: string;
-      status: string;
-      user_id: string;
-      profiles: { email: string } | null;
-    }>();
-  return data;
+  return session.db.one<{
+    id: string;
+    slug: string;
+    display_name: string;
+    status: string;
+    user_id: string;
+    email: string | null;
+  }>(
+    `select t.id, t.slug, t.display_name, t.status, t.user_id, p.email
+     from public.tutors t left join public.profiles p on p.id = t.user_id
+     where t.id = $1`,
+    [id],
+  );
 }
 
 function refresh(slug: string) {
@@ -86,23 +96,20 @@ export async function setTutorStatus(form: FormData) {
   if (!tutor) {
     redirect("/admin");
   }
-  const { error } = await session.supabase
-    .from("tutors")
-    .update({
-      status,
-      reject_reason: status === "live" ? null : reason || null,
-      needs_recheck: false,
-    })
-    .eq("id", id);
-  if (error) {
-    console.error("setTutorStatus", error.message);
+  const saved = await attempt("setTutorStatus", () =>
+    session.db.exec(
+      "update public.tutors set status = $1, reject_reason = $2, needs_recheck = false where id = $3",
+      [status, status === "live" ? null : reason || null, id],
+    ),
+  );
+  if (!saved) {
     redirect(`/admin/tutors/${id}?error=save`);
   }
 
   await audit(session, `status:${status}`, "tutor", id, reason);
   refresh(tutor.slug);
 
-  const email = tutor.profiles?.email ?? "";
+  const email = tutor.email ?? "";
   if (status === "live" && tutor.status !== "live") {
     const message = approvalEmail(tutor.display_name, absoluteUrl(tutorPath(tutor.slug)));
     await sendEmail(email, message.subject, message.text);
@@ -117,7 +124,9 @@ export async function setTutorStatus(form: FormData) {
 export async function clearRecheck(form: FormData) {
   const session = await adminSession();
   const id = uuid.parse(formString(form, "id"));
-  await session.supabase.from("tutors").update({ needs_recheck: false }).eq("id", id);
+  await attempt("clearRecheck", () =>
+    session.db.exec("update public.tutors set needs_recheck = false where id = $1", [id]),
+  );
   await audit(session, "recheck_ok", "tutor", id);
   back(form);
 }
@@ -125,7 +134,9 @@ export async function clearRecheck(form: FormData) {
 export async function closeReport(form: FormData) {
   const session = await adminSession();
   const id = uuid.parse(formString(form, "id"));
-  await session.supabase.from("reports").update({ status: "closed" }).eq("id", id);
+  await attempt("closeReport", () =>
+    session.db.exec("update public.reports set status = 'closed' where id = $1", [id]),
+  );
   await audit(session, "report_closed", "report", id, formString(form, "note"));
   back(form, "/admin/reports");
 }
@@ -157,15 +168,14 @@ export async function addSubject(form: FormData) {
     redirect("/admin/taxonomy?error=subject");
   }
   const value = parsed.data;
-  const { error } = await session.supabase.from("subjects").insert({
-    slug: value.slug,
-    name_en: value.nameEn,
-    name_si: value.nameSi,
-    name_ta: value.nameTa,
-    category: value.category,
-  });
-  if (error) {
-    console.error("addSubject", error.message);
+  const saved = await attempt("addSubject", () =>
+    session.db.exec(
+      `insert into public.subjects (slug, name_en, name_si, name_ta, category)
+       values ($1, $2, $3, $4, $5)`,
+      [value.slug, value.nameEn, value.nameSi, value.nameTa, value.category],
+    ),
+  );
+  if (!saved) {
     redirect("/admin/taxonomy?error=subject");
   }
   await audit(session, "subject_added", "subject", value.slug);
@@ -198,17 +208,22 @@ export async function addTown(form: FormData) {
     redirect("/admin/taxonomy?error=town");
   }
   const value = parsed.data;
-  const { error } = await session.supabase.from("towns").insert({
-    district_id: value.districtId,
-    slug: value.slug,
-    name_en: value.nameEn,
-    name_si: value.nameSi,
-    name_ta: value.nameTa,
-    lat: value.lat,
-    lng: value.lng,
-  });
-  if (error) {
-    console.error("addTown", error.message);
+  const saved = await attempt("addTown", () =>
+    session.db.exec(
+      `insert into public.towns (district_id, slug, name_en, name_si, name_ta, lat, lng)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        value.districtId,
+        value.slug,
+        value.nameEn,
+        value.nameSi,
+        value.nameTa,
+        value.lat,
+        value.lng,
+      ],
+    ),
+  );
+  if (!saved) {
     redirect("/admin/taxonomy?error=town");
   }
   await audit(session, "town_added", "town", value.slug);
@@ -222,21 +237,23 @@ export async function setReviewStatus(form: FormData) {
   const session = await adminSession();
   const id = uuid.parse(formString(form, "id"));
   const status = z.enum(["approved", "rejected", "pending"]).parse(formString(form, "status"));
-  const { data: review } = await session.supabase
-    .from("reviews")
-    .select("id, tutors(slug)")
-    .eq("id", id)
-    .maybeSingle<{ id: string; tutors: { slug: string } | null }>();
+  const review = await session.db.one<{ id: string; slug: string | null }>(
+    `select r.id, t.slug from public.reviews r left join public.tutors t on t.id = r.tutor_id
+     where r.id = $1`,
+    [id],
+  );
   if (review) {
-    const { error } = await session.supabase
-      .from("reviews")
-      .update({ status, moderated_at: status === "pending" ? null : new Date().toISOString() })
-      .eq("id", id);
-    if (error) {
-      console.error("setReviewStatus", error.message);
-    } else {
+    const saved = await attempt("setReviewStatus", () =>
+      session.db.exec(
+        `update public.reviews
+         set status = $1, moderated_at = case when $1 = 'pending' then null else now() end
+         where id = $2`,
+        [status, id],
+      ),
+    );
+    if (saved) {
       await audit(session, `review:${status}`, "review", id);
-      if (review.tutors) refresh(review.tutors.slug);
+      if (review.slug) refresh(review.slug);
     }
   }
   back(form, "/admin/reviews");
@@ -253,38 +270,41 @@ export async function decideVerification(form: FormData) {
     redirect("/admin/verification?error=note");
   }
 
-  const { data: request } = await session.supabase
-    .from("verification_requests")
-    .select("id, tutor_id, status, tutors(slug, display_name, profiles(email))")
-    .eq("id", id)
-    .maybeSingle<{
-      id: string;
-      tutor_id: string;
-      status: string;
-      tutors: { slug: string; display_name: string; profiles: { email: string } | null } | null;
-    }>();
-  if (!request || request.status !== "pending" || !request.tutors) {
+  const request = await session.db.one<{
+    id: string;
+    tutor_id: string;
+    status: string;
+    slug: string | null;
+    display_name: string | null;
+    email: string | null;
+  }>(
+    `select v.id, v.tutor_id, v.status, t.slug, t.display_name, p.email
+     from public.verification_requests v
+     left join public.tutors t on t.id = v.tutor_id
+     left join public.profiles p on p.id = t.user_id
+     where v.id = $1`,
+    [id],
+  );
+  if (!request || request.status !== "pending" || !request.slug) {
     back(form, "/admin/verification");
     return;
   }
 
-  const decided = await session.supabase
-    .from("verification_requests")
-    .update({
-      status: approve ? "approved" : "rejected",
-      admin_note: note,
-      decided_at: new Date().toISOString(),
-    })
-    .eq("id", id);
-  const verified = approve
-    ? await session.supabase
-        .from("tutors")
-        .update({ verified_at: new Date().toISOString() })
-        .eq("id", request.tutor_id)
-    : { error: null };
-  const error = decided.error ?? verified.error;
-  if (error) {
-    console.error("decideVerification", error.message);
+  const saved = await attempt("decideVerification", () =>
+    session.db.tx(async (tx) => {
+      await tx.exec(
+        `update public.verification_requests
+         set status = $1, admin_note = $2, decided_at = now() where id = $3`,
+        [approve ? "approved" : "rejected", note, id],
+      );
+      if (approve) {
+        await tx.exec("update public.tutors set verified_at = now() where id = $1", [
+          request.tutor_id,
+        ]);
+      }
+    }),
+  );
+  if (!saved) {
     redirect("/admin/verification?error=save");
   }
 
@@ -295,9 +315,9 @@ export async function decideVerification(form: FormData) {
     request.tutor_id,
     note,
   );
-  refresh(request.tutors.slug);
-  const message = verificationEmail(request.tutors.display_name, approve, note);
-  await sendEmail(request.tutors.profiles?.email ?? "", message.subject, message.text);
+  refresh(request.slug);
+  const message = verificationEmail(request.display_name ?? "", approve, note);
+  await sendEmail(request.email ?? "", message.subject, message.text);
   back(form, "/admin/verification");
 }
 
@@ -306,11 +326,9 @@ export async function revokeVerification(form: FormData) {
   const id = uuid.parse(formString(form, "id"));
   const tutor = await loadTutor(session, id);
   if (tutor) {
-    const { error } = await session.supabase
-      .from("tutors")
-      .update({ verified_at: null })
-      .eq("id", id);
-    if (error) console.error("revokeVerification", error.message);
+    await attempt("revokeVerification", () =>
+      session.db.exec("update public.tutors set verified_at = null where id = $1", [id]),
+    );
     await audit(session, "verification_revoked", "tutor", id, formString(form, "note"));
     refresh(tutor.slug);
   }

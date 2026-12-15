@@ -1,5 +1,5 @@
-// Shapes used by pages. They mirror the Supabase tables in docs/PLAN.md, so the
-// Supabase-backed source can return the same types later.
+// Shapes used by pages. They mirror the database tables in docs/PLAN.md, so the
+// demo source and the database source (lib/data/db-source.ts) return the same types.
 
 export const MEDIUMS = ["si", "ta", "en"] as const;
 export type Medium = (typeof MEDIUMS)[number];

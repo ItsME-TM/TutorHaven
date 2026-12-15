@@ -12,9 +12,11 @@ import { requireAdmin } from "@/lib/auth";
 import { getLevels, getSubjects, getTowns } from "@/lib/data";
 import { CLASS_TYPE_LABELS, formatFeeRange, formatMediums } from "@/lib/format";
 import { tutorPath } from "@/lib/routes";
-import { isSupabaseConfigured, photoPublicUrl } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
+import { photoPublicUrl } from "@/lib/storage-env";
 import type { ClassType, Medium } from "@/lib/data/types";
-import { ReportList } from "@/components/admin/report-list";
+import { ReportList, type ReportRow } from "@/components/admin/report-list";
+import type { TutorLocationRow, TutorRow } from "@/lib/data/db-source";
 import { ReviewModeration, type AdminReviewRow } from "@/components/admin/review-moderation";
 import { VerifiedBadge } from "@/components/verified-badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,13 @@ import { revokeVerification } from "@/app/(account)/admin/actions";
 import { bioFlags } from "@/lib/moderation";
 
 export const metadata: Metadata = { title: "Admin: tutor" };
+
+type AdminTutorRow = TutorRow & {
+  user_id: string;
+  reject_reason: string | null;
+  needs_recheck: boolean;
+  profiles: { email: string; full_name: string; created_at: string } | null;
+};
 
 export default function AdminTutorPage({ params, searchParams }: PageProps<"/admin/tutors/[id]">) {
   return (
@@ -35,47 +44,48 @@ export default function AdminTutorPage({ params, searchParams }: PageProps<"/adm
 }
 
 async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[id]">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
   const { id } = await params;
   const { error } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
 
-  const [
-    { data: tutor },
-    subjectsResult,
-    locationsResult,
-    reportsResult,
-    reviewsResult,
-    stats,
-    subjects,
-    levels,
-    towns,
-  ] = await Promise.all([
-    supabase
-      .from("tutors")
-      .select("*, profiles(email, full_name, created_at)")
-      .eq("id", id)
-      .maybeSingle(),
-    supabase.from("tutor_subjects").select("subject_id, level_id").eq("tutor_id", id),
-    supabase.from("tutor_locations").select("*").eq("tutor_id", id).order("sort"),
-    supabase
-      .from("reports")
-      .select("*")
-      .eq("tutor_id", id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("reviews")
-      .select("*")
-      .eq("tutor_id", id)
-      .order("created_at", { ascending: false }),
-    supabase
-      .rpc("tutor_stats", { p_tutor_id: id, p_days: 30 })
-      .maybeSingle<{ views: number; calls: number; whatsapps: number; enquiries: number }>(),
-    getSubjects(),
-    getLevels(),
-    getTowns(),
-  ]);
+  const [tutor, subjectRows, locationRows, reports, reviews, stats, subjects, levels, towns] =
+    await Promise.all([
+      db.one<AdminTutorRow>(
+        `select t.*,
+         case when p.id is null then null
+           else json_build_object(
+             'email', p.email, 'full_name', p.full_name, 'created_at', p.created_at)
+         end as profiles
+       from public.tutors t left join public.profiles p on p.id = t.user_id
+       where t.id = $1`,
+        [id],
+      ),
+      db.many<{ subject_id: number; level_id: number }>(
+        "select subject_id, level_id from public.tutor_subjects where tutor_id = $1",
+        [id],
+      ),
+      db.many<TutorLocationRow & { id: string }>(
+        "select * from public.tutor_locations where tutor_id = $1 order by sort",
+        [id],
+      ),
+      db.many<ReportRow>(
+        "select * from public.reports where tutor_id = $1 order by created_at desc",
+        [id],
+      ),
+      db.many<AdminReviewRow>(
+        "select * from public.reviews where tutor_id = $1 order by created_at desc",
+        [id],
+      ),
+      db.one<{ views: number; calls: number; whatsapps: number; enquiries: number }>(
+        "select * from public.tutor_stats($1, 30)",
+        [id],
+      ),
+      getSubjects(),
+      getLevels(),
+      getTowns(),
+    ]);
   if (!tutor) notFound();
 
   const subjectName = new Map(subjects.map((item) => [item.id, item.nameEn]));
@@ -155,8 +165,8 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
             </dd>
             <dt className="text-muted-foreground">Last 30 days</dt>
             <dd>
-              {stats.data?.views ?? 0} views · {stats.data?.calls ?? 0} calls ·{" "}
-              {stats.data?.whatsapps ?? 0} WhatsApp · {stats.data?.enquiries ?? 0} messages
+              {stats?.views ?? 0} views · {stats?.calls ?? 0} calls · {stats?.whatsapps ?? 0}{" "}
+              WhatsApp · {stats?.enquiries ?? 0} messages
             </dd>
           </dl>
           <h3 className="text-sm font-medium">Qualifications</h3>
@@ -179,7 +189,7 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
         </Panel>
         <Panel title="Subjects">
           <ul className="text-sm">
-            {(subjectsResult.data ?? []).map((item) => (
+            {subjectRows.map((item) => (
               <li key={`${item.subject_id}-${item.level_id}`}>
                 {subjectName.get(item.subject_id)} · {levelName.get(item.level_id)}
               </li>
@@ -188,7 +198,7 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
         </Panel>
         <Panel title="Locations (admin view, includes private addresses)">
           <ul className="flex flex-col gap-1 text-sm">
-            {(locationsResult.data ?? []).map((item) => (
+            {locationRows.map((item) => (
               <li key={item.id}>
                 {townName.get(item.town_id)}
                 {item.venue_name && ` · ${item.venue_name}`}
@@ -216,12 +226,12 @@ async function TutorDetail({ params, searchParams }: PageProps<"/admin/tutors/[i
         </Panel>
       )}
 
-      <Panel title={`Reviews (${reviewsResult.data?.length ?? 0})`}>
-        <ReviewModeration reviews={(reviewsResult.data ?? []) as AdminReviewRow[]} back={back} />
+      <Panel title={`Reviews (${reviews.length})`}>
+        <ReviewModeration reviews={reviews} back={back} />
       </Panel>
 
-      <Panel title={`Reports (${reportsResult.data?.length ?? 0})`}>
-        <ReportList reports={reportsResult.data ?? []} back={back} />
+      <Panel title={`Reports (${reports.length})`}>
+        <ReportList reports={reports} back={back} />
       </Panel>
     </>
   );
