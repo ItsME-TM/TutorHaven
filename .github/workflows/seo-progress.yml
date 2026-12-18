@@ -1,0 +1,64 @@
+name: SEO progress log
+
+# Saves one row of SEO numbers to public.seo_progress every day, for the
+# Colombo day that just ended (see db/migrations/20261218000100_seo_progress.sql).
+# Needs the repository secret DATABASE_URL: the Neon connection string for the
+# neondb_owner role (direct, not -pooler). Optional repository variable
+# SITE_URL overrides the live site address.
+
+on:
+  schedule:
+    # 19:00 UTC = 00:30 in Colombo. GitHub may start it a little late.
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seo-progress
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Save today's SEO row
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://tutor-haven.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the live site (sitemap, home page, robots.txt)
+        id: site
+        run: |
+          json="$(node scripts/seo-site-check.mjs "$SITE_URL" || echo '{}')"
+          echo "$json"
+          echo "json=$json" >> "$GITHUB_OUTPUT"
+
+      - name: Save the row
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SITE_JSON: ${{ steps.site.outputs.json || '{}' }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the repository secret DATABASE_URL (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -q -v site="$SITE_JSON" <<'SQL'
+          select saved_day from public.record_seo_progress(:'site'::jsonb) as saved_day;
+          \x on
+          select * from public.seo_progress order by day desc limit 1;
+          SQL
+
+      - name: Show the row on the run page
+        if: success()
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          {
+            echo "### Latest SEO progress row"
+            echo '```'
+            psql "$DATABASE_URL" -X -q -x -c "select * from public.seo_progress order by day desc limit 1"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
