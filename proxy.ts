@@ -1,55 +1,35 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { neonAuth } from "@/lib/neon-auth";
 
 /**
- * Refreshes the Supabase session cookie and sends signed-out visitors from
- * /dashboard and /admin to /login. The admin role itself is checked again in
- * app/admin/layout.tsx; this is only the first gate.
+ * Runs Neon Auth's middleware: it finishes a Google sign-in (swaps the one-time
+ * verifier in the URL for a session cookie), refreshes the session, and sends
+ * signed-out visitors from /dashboard and /admin to /login?next=<page>. The
+ * admin role itself is checked again in app/(account)/admin/layout.tsx; this
+ * is only the first gate.
  */
 export async function proxy(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-    "";
-  if (!url || !key) {
+  const auth = neonAuth();
+  if (!auth) {
     return NextResponse.next({ request });
   }
+  const response = await auth.middleware({ loginUrl: "/login" })(request);
 
-  let response = NextResponse.next({ request });
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) {
-          request.cookies.set(name, value);
-        }
-        response = NextResponse.next({ request });
-        for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
-        }
-      },
-    },
-  });
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { pathname } = request.nextUrl;
-  const isPrivate = pathname.startsWith("/dashboard") || pathname.startsWith("/admin");
-  if (!user && isPrivate) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.search = `?next=${encodeURIComponent(pathname)}`;
-    return NextResponse.redirect(loginUrl);
+  // Neon Auth keeps the page's own query string on the login redirect; add
+  // ?next= so the visitor comes back to the page they asked for.
+  const location = response.headers.get("location");
+  if (location) {
+    const target = new URL(location, request.url);
+    if (target.origin === request.nextUrl.origin && target.pathname === "/login") {
+      if (!target.searchParams.has("next")) {
+        target.searchParams.set("next", request.nextUrl.pathname);
+      }
+      response.headers.set("location", target.toString());
+    }
   }
-
   return response;
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*", "/login"],
+  matcher: ["/dashboard/:path*", "/admin/:path*", "/login", "/auth/callback"],
 };

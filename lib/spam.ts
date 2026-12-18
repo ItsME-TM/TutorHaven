@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { headers } from "next/headers";
+import type { Queryable } from "@/lib/db";
 
 /**
  * Spam protection for the public forms (report, enquiry, review):
@@ -33,14 +33,9 @@ export function hashIp(ip: string, salt: string, day = new Date()): string {
   return createHash("sha256").update(`${date}|${salt}|${ip}`).digest("hex");
 }
 
-/** Salt for hashIp. Falls back to the service-role key so no extra setup is required. */
+/** Salt for hashIp. Falls back to the sign-in cookie secret so no extra setup is required. */
 export function ipHashSalt(): string {
-  return (
-    process.env.IP_HASH_SALT ??
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.SUPABASE_SECRET_KEY ??
-    ""
-  );
+  return process.env.IP_HASH_SALT || process.env.NEON_AUTH_COOKIE_SECRET || "";
 }
 
 export async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
@@ -70,25 +65,25 @@ export const HOURLY_LIMIT = { enquiries: 5, reviews: 3, reports: 5 } as const;
 
 /** True when this visitor already sent `limit` rows to `table` in the last hour. */
 export async function overHourlyLimit(
-  db: SupabaseClient,
+  db: Queryable,
   table: keyof typeof HOURLY_LIMIT,
   ipHash: string,
 ): Promise<boolean> {
   if (!ipHash) {
     return false;
   }
-  const since = new Date(Date.now() - 3600 * 1000).toISOString();
-  const { count } = await db
-    .from(table)
-    .select("id", { count: "exact", head: true })
-    .eq("ip_hash", ipHash)
-    .gte("created_at", since);
-  return (count ?? 0) >= HOURLY_LIMIT[table];
+  // `table` is one of the fixed keys of HOURLY_LIMIT, never user input.
+  const row = await db.one<{ count: number }>(
+    `select count(*)::int as count from public.${table}
+     where ip_hash = $1 and created_at >= now() - interval '1 hour'`,
+    [ipHash],
+  );
+  return (row?.count ?? 0) >= HOURLY_LIMIT[table];
 }
 
 /** Runs the captcha and rate limit for a public form. */
 export async function checkPublicForm(
-  db: SupabaseClient,
+  db: Queryable,
   table: keyof typeof HOURLY_LIMIT,
   form: FormData,
 ): Promise<{ ok: true; ipHash: string } | { ok: false; reason: "captcha" | "limit" }> {

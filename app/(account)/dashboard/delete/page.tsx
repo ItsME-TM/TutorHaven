@@ -5,7 +5,7 @@ import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
 import { Field, NotConnected, TextInput } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { deleteAccount } from "../actions";
 
 export const metadata: Metadata = { title: "Delete your account" };
@@ -22,7 +22,7 @@ export default function DeletePage() {
 }
 
 async function DeleteForm() {
-  if (!isSupabaseConfigured) return <NotConnected />;
+  if (!isBackendConfigured) return <NotConnected />;
   await requireSession("/dashboard/delete");
   return (
     <Panel>

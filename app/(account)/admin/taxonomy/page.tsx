@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
 import { getDistricts, getSubjects, getTowns } from "@/lib/data";
 import { SUBJECT_CATEGORY_LABELS } from "@/lib/format";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { addSubject, addTown } from "../actions";
 
 export const metadata: Metadata = { title: "Admin: subjects and towns" };
@@ -25,7 +25,7 @@ export default function AdminTaxonomyPage({ searchParams }: PageProps<"/admin/ta
 }
 
 async function TaxonomyForms({ searchParams }: Pick<PageProps<"/admin/taxonomy">, "searchParams">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
+  if (!isBackendConfigured) return <NotConnected />;
   await requireAdmin();
   const params = await searchParams;
   const [districts, towns, subjects] = await Promise.all([

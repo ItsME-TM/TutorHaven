@@ -5,7 +5,7 @@ import { Panel } from "@/components/dashboard/dashboard-shell";
 import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 
 export const metadata: Metadata = { title: "Admin: audit log" };
 
@@ -21,22 +21,22 @@ export default function AdminAuditPage() {
 }
 
 async function AuditLog() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
-  const { data } = await supabase
-    .from("audit_log")
-    .select("id, action, target_type, target_id, note, created_at, profiles(email)")
-    .order("created_at", { ascending: false })
-    .limit(200);
-  const rows = (data ?? []) as unknown as {
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
+  const rows = await db.many<{
     id: number;
     action: string;
     target_type: string;
     target_id: string;
     note: string;
     created_at: string;
-    profiles: { email: string } | null;
-  }[];
+    email: string | null;
+  }>(
+    `select a.id, a.action, a.target_type, a.target_id, a.note, a.created_at, p.email
+     from public.audit_log a left join public.profiles p on p.id = a.actor_id
+     order by a.created_at desc
+     limit 200`,
+  );
 
   return (
     <Panel title="Last 200 admin actions">
@@ -48,7 +48,7 @@ async function AuditLog() {
               <span className="text-muted-foreground">{row.target_id}</span>
             </span>
             <span className="text-xs text-muted-foreground">
-              {new Date(row.created_at).toLocaleString("en-LK")} · {row.profiles?.email ?? "system"}
+              {new Date(row.created_at).toLocaleString("en-LK")} · {row.email ?? "system"}
               {row.note && ` · ${row.note}`}
             </span>
           </li>

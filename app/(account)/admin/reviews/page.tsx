@@ -6,7 +6,7 @@ import { Panel } from "@/components/dashboard/dashboard-shell";
 import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 
 export const metadata: Metadata = { title: "Admin: reviews" };
 
@@ -21,21 +21,24 @@ export default function AdminReviewsPage() {
   );
 }
 
-const COLUMNS = "*, tutors(display_name, slug)";
+const SELECT_REVIEWS = `select r.*,
+    case when t.id is null then null
+      else json_build_object('display_name', t.display_name, 'slug', t.slug)
+    end as tutors
+  from public.reviews r left join public.tutors t on t.id = r.tutor_id`;
 
 async function Reviews() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
-  const [pending, recent] = await Promise.all([
-    supabase.from("reviews").select(COLUMNS).eq("status", "pending").order("created_at").limit(100),
-    supabase
-      .from("reviews")
-      .select(COLUMNS)
-      .neq("status", "pending")
-      .order("moderated_at", { ascending: false })
-      .limit(30),
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
+  const [pendingRows, recentRows] = await Promise.all([
+    db.many<AdminReviewRow>(
+      `${SELECT_REVIEWS} where r.status = 'pending' order by r.created_at limit 100`,
+    ),
+    db.many<AdminReviewRow>(
+      `${SELECT_REVIEWS} where r.status <> 'pending'
+       order by r.moderated_at desc nulls last limit 30`,
+    ),
   ]);
-  const pendingRows = (pending.data ?? []) as AdminReviewRow[];
 
   return (
     <>
@@ -47,11 +50,7 @@ async function Reviews() {
         <ReviewModeration reviews={pendingRows} back="/admin/reviews" showTutor />
       </Panel>
       <Panel title="Recently decided">
-        <ReviewModeration
-          reviews={(recent.data ?? []) as AdminReviewRow[]}
-          back="/admin/reviews"
-          showTutor
-        />
+        <ReviewModeration reviews={recentRows} back="/admin/reviews" showTutor />
       </Panel>
     </>
   );

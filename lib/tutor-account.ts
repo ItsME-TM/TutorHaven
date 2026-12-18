@@ -1,16 +1,16 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { updateTag } from "next/cache";
 import { after } from "next/server";
 import { pingIndexNow } from "@/lib/indexnow";
 import { tutorPath } from "@/lib/routes";
+import type { Queryable } from "@/lib/db";
 import { completeness, missingForReview, type CompletenessInput } from "@/lib/completeness";
 import {
   TUTOR_COLUMNS,
   type TutorLocationRow,
   type TutorRow,
   type TutorSubjectRow,
-} from "@/lib/data/supabase-source";
+} from "@/lib/data/db-source";
 
 /** The signed-in tutor's own profile, including private fields and drafts. */
 export type OwnTutor = {
@@ -19,30 +19,25 @@ export type OwnTutor = {
   locations: (TutorLocationRow & { id: string })[];
 };
 
-export async function getOwnTutor(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<OwnTutor | null> {
-  const { data: row, error } = await supabase
-    .from("tutors")
-    .select(`${TUTOR_COLUMNS}, reject_reason, needs_recheck`)
-    .eq("user_id", userId)
-    .maybeSingle<OwnTutor["row"]>();
-  if (error) {
-    throw new Error(`Could not load your profile: ${error.message}`);
-  }
+export async function getOwnTutor(db: Queryable, userId: string): Promise<OwnTutor | null> {
+  const row = await db.one<OwnTutor["row"]>(
+    `select ${TUTOR_COLUMNS}, reject_reason, needs_recheck from public.tutors where user_id = $1`,
+    [userId],
+  );
   if (!row) {
     return null;
   }
   const [subjects, locations] = await Promise.all([
-    supabase.from("tutor_subjects").select("tutor_id, subject_id, level_id").eq("tutor_id", row.id),
-    supabase.from("tutor_locations").select("*").eq("tutor_id", row.id).order("sort"),
+    db.many<TutorSubjectRow>(
+      "select tutor_id, subject_id, level_id from public.tutor_subjects where tutor_id = $1",
+      [row.id],
+    ),
+    db.many<OwnTutor["locations"][number]>(
+      "select * from public.tutor_locations where tutor_id = $1 order by sort",
+      [row.id],
+    ),
   ]);
-  return {
-    row,
-    subjects: (subjects.data ?? []) as TutorSubjectRow[],
-    locations: (locations.data ?? []) as OwnTutor["locations"],
-  };
+  return { row, subjects, locations };
 }
 
 export function completenessInput(tutor: OwnTutor): CompletenessInput {

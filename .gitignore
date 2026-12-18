@@ -47,10 +47,6 @@ next-env.d.ts
 /blob-report/
 /playwright/.cache/
 
-# supabase local
-supabase/.branches
-supabase/.temp
-
 # agent files (never commit)
 agent/
 

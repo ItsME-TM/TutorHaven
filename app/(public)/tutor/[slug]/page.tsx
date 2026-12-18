@@ -36,7 +36,7 @@ import {
   tutorReviewPath,
   tutorSharePath,
 } from "@/lib/routes";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { trackUrl } from "@/lib/tracking";
 import { tutorSchema } from "@/lib/seo/json-ld";
 import {
@@ -199,7 +199,7 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
         Something wrong with this profile?{" "}
         <a
           href={
-            isSupabaseConfigured
+            isDatabaseConfigured
               ? tutorReportPath(tutor.slug)
               : `mailto:${site.contactEmail}?subject=${encodeURIComponent(`Report profile: ${tutor.slug}`)}`
           }
@@ -211,7 +211,7 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
       </p>
 
       {/* Counts a profile view without client JavaScript (see app/api/track). */}
-      {isSupabaseConfigured && (
+      {isDatabaseConfigured && (
         // eslint-disable-next-line @next/next/no-img-element -- 1x1 tracking pixel
         <img
           src={trackUrl(tutor.slug, "view")}

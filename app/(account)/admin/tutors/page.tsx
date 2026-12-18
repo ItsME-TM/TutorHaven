@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdmin } from "@/lib/auth";
 import { TUTOR_STATUSES } from "@/lib/data/types";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 
 export const metadata: Metadata = { title: "Admin: tutors" };
 
@@ -24,26 +24,15 @@ export default function AdminTutorsPage({ searchParams }: PageProps<"/admin/tuto
 }
 
 async function TutorTable({ searchParams }: Pick<PageProps<"/admin/tutors">, "searchParams">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase } = await requireAdmin();
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db } = await requireAdmin();
   const params = await searchParams;
   const status = typeof params.status === "string" ? params.status : "";
   const query = typeof params.q === "string" ? params.q.trim() : "";
 
-  let request = supabase
-    .from("tutors")
-    .select("id, slug, display_name, status, needs_recheck, completeness, plan_code, updated_at")
-    .order("updated_at", { ascending: false })
-    .limit(200);
-  if ((TUTOR_STATUSES as readonly string[]).includes(status)) {
-    request = request.eq("status", status);
-  }
-  if (query) {
-    const safe = query.replace(/[%,()]/g, " ");
-    request = request.or(`display_name.ilike.%${safe}%,slug.ilike.%${safe}%`);
-  }
-  const { data } = await request;
-  const rows = (data ?? []) as {
+  const statusFilter = (TUTOR_STATUSES as readonly string[]).includes(status) ? status : null;
+  const pattern = query ? `%${query.replace(/[\\%_]/g, (char) => `\\${char}`)}%` : null;
+  const rows = await db.many<{
     id: string;
     slug: string;
     display_name: string;
@@ -52,7 +41,15 @@ async function TutorTable({ searchParams }: Pick<PageProps<"/admin/tutors">, "se
     completeness: number;
     plan_code: string;
     updated_at: string;
-  }[];
+  }>(
+    `select id, slug, display_name, status, needs_recheck, completeness, plan_code, updated_at
+     from public.tutors
+     where ($1::text is null or status = $1)
+       and ($2::text is null or display_name ilike $2 or slug ilike $2)
+     order by updated_at desc
+     limit 200`,
+    [statusFilter, pattern],
+  );
 
   return (
     <Panel>

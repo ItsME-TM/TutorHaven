@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { safeNextPath } from "@/lib/safe-next";
 import { site } from "@/lib/site";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { GLASS_CARD } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 import { sendMagicLink, signInWithGoogle } from "./actions";
@@ -44,7 +44,7 @@ async function LoginForms({ searchParams }: Pick<PageProps<"/login">, "searchPar
   const next = safeNextPath(first(params.next));
   const error = first(params.error);
 
-  if (!isSupabaseConfigured) {
+  if (!isBackendConfigured) {
     return <NotConnected />;
   }
 

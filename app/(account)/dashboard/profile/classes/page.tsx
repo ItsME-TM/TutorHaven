@@ -11,7 +11,7 @@ import { requireSession } from "@/lib/auth";
 import { getDistricts, getTowns } from "@/lib/data";
 import { CLASS_TYPES, MEDIUMS } from "@/lib/data/types";
 import { CLASS_TYPE_LABELS, MEDIUM_LABELS } from "@/lib/format";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { saveClasses } from "../../actions";
 
@@ -29,9 +29,9 @@ export default function ClassesPage() {
 }
 
 async function ClassesForm() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase, user } = await requireSession("/dashboard/profile/classes");
-  const tutor = await getOwnTutor(supabase, user.id);
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db, user } = await requireSession("/dashboard/profile/classes");
+  const tutor = await getOwnTutor(db, user.id);
   if (!tutor) redirect("/dashboard/profile/basics");
   const [districts, towns] = await Promise.all([getDistricts(), getTowns()]);
   const row = tutor.row;

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Demo mode (no Supabase): sample tutor 1 is verified and has two approved reviews.
+// Demo mode (no database): sample tutor 1 is verified and has two approved reviews.
 const PROFILE = "/tutor/nimal-perera-combined-maths-kandy";
 
 test("profile shows the verified badge, rating, reviews and review JSON-LD", async ({ page }) => {

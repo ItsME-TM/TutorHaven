@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
 import { formatPhone, telHref, whatsappHref } from "@/lib/format";
 import { site } from "@/lib/site";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { cn } from "@/lib/utils";
 import { ENQUIRY_STATUSES, type EnquiryStatus } from "@/lib/validation/public-forms";
@@ -52,13 +52,13 @@ export default function EnquiriesPage({ searchParams }: PageProps<"/dashboard/en
 async function EnquiryInbox({
   searchParams,
 }: Pick<PageProps<"/dashboard/enquiries">, "searchParams">) {
-  if (!isSupabaseConfigured) return <NotConnected />;
+  if (!isBackendConfigured) return <NotConnected />;
   const params = await searchParams;
   const view: EnquiryStatus = ENQUIRY_STATUSES.includes(params.view as EnquiryStatus)
     ? (params.view as EnquiryStatus)
     : "new";
-  const { supabase, user } = await requireSession("/dashboard/enquiries");
-  const tutor = await getOwnTutor(supabase, user.id);
+  const { db, user } = await requireSession("/dashboard/enquiries");
+  const tutor = await getOwnTutor(db, user.id);
   if (!tutor) {
     return (
       <Panel>
@@ -67,27 +67,25 @@ async function EnquiryInbox({
     );
   }
 
-  const [{ data }, counts] = await Promise.all([
-    supabase
-      .from("enquiries")
-      .select(
-        "id, parent_name, contact_phone, contact_email, student_level, message, status, created_at",
-      )
-      .eq("tutor_id", tutor.row.id)
-      .eq("status", view)
-      .order("created_at", { ascending: false })
-      .limit(100),
-    Promise.all(
-      ENQUIRY_STATUSES.map((status) =>
-        supabase
-          .from("enquiries")
-          .select("id", { count: "exact", head: true })
-          .eq("tutor_id", tutor.row.id)
-          .eq("status", status),
-      ),
+  const [rows, countRows] = await Promise.all([
+    db.many<EnquiryRow>(
+      `select id, parent_name, contact_phone, contact_email, student_level, message, status,
+         created_at
+       from public.enquiries
+       where tutor_id = $1 and status = $2
+       order by created_at desc
+       limit 100`,
+      [tutor.row.id, view],
+    ),
+    db.many<{ status: EnquiryStatus; count: number }>(
+      `select status, count(*)::int as count from public.enquiries
+       where tutor_id = $1 group by status`,
+      [tutor.row.id],
     ),
   ]);
-  const rows = (data ?? []) as EnquiryRow[];
+  const counts = ENQUIRY_STATUSES.map(
+    (status) => countRows.find((row) => row.status === status)?.count ?? 0,
+  );
 
   return (
     <>
@@ -105,7 +103,7 @@ async function EnquiryInbox({
               view === status && "border-b-2 border-primary font-medium",
             )}
           >
-            {VIEWS[status]} ({counts[index].count ?? 0})
+            {VIEWS[status]} ({counts[index]})
           </Link>
         ))}
       </nav>

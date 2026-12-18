@@ -9,6 +9,6 @@ Taxonomy CSVs (UTF-8, comma-separated, **no commas or quotes inside values**):
 | `subjects.csv`  | 30   | `slug` is the subject part of URLs (`/maths-tuition`)                                                                   |
 | `levels.csv`    | 8    | `sort` orders levels in the UI                                                                                          |
 
-Without Supabase settings (demo mode) the app reads these files directly through `lib/data/source.ts`.
-With Supabase, `supabase/seed.sql` loads them; rebuild it after editing a CSV with `npm run db:seed-sql`.
+Without a database (demo mode) the app reads these files directly through `lib/data/source.ts`.
+With a database, `npm run db:push` loads them through `db/seed.sql`; rebuild it after editing a CSV with `npm run db:seed-sql`.
 Sinhala and Tamil names should be reviewed by a native speaker before launch.

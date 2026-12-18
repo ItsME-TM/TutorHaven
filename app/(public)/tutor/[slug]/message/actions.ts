@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { enquiryEmail, sendEmail } from "@/lib/email";
 import { tutorMessagePath, tutorPath } from "@/lib/routes";
 import { checkPublicForm } from "@/lib/spam";
-import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { serviceDb } from "@/lib/db";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { enquirySchema, invalidFields } from "@/lib/validation/public-forms";
 import { formString } from "@/lib/validation/tutor";
 
@@ -35,42 +36,52 @@ export async function sendEnquiry(form: FormData) {
     redirect(`${formPath}?invalid=${invalidFields(parsed.error.issues)}`);
   }
   // Demo mode: nothing to save to.
-  if (!isAdminClientConfigured) {
+  if (!isDatabaseConfigured) {
     redirect(thanks);
   }
 
-  const db = adminClient();
+  const db = serviceDb();
   const check = await checkPublicForm(db, "enquiries", form);
   if (!check.ok) {
     redirect(`${formPath}?invalid=${check.reason}`);
   }
 
-  const { data: tutor } = await db
-    .from("tutors")
-    .select("id, display_name, profiles(email)")
-    .eq("slug", slug)
-    .eq("status", "live")
-    .maybeSingle<{ id: string; display_name: string; profiles: { email: string } | null }>();
+  const tutor = await db.one<{ id: string; display_name: string; email: string | null }>(
+    `select t.id, t.display_name, p.email
+     from public.tutors t left join public.profiles p on p.id = t.user_id
+     where t.slug = $1 and t.status = 'live'`,
+    [slug],
+  );
   if (!tutor) {
     redirect(tutorPath(slug));
   }
 
   const input = parsed.data;
-  const { error } = await db.from("enquiries").insert({
-    tutor_id: tutor.id,
-    parent_name: input.parentName,
-    contact_phone: input.contactPhone,
-    contact_email: input.contactEmail,
-    student_level: input.studentLevel,
-    message: input.message,
-    ip_hash: check.ipHash,
-  });
-  if (error) {
-    console.error("sendEnquiry", error.message);
+  let saved = true;
+  try {
+    await db.exec(
+      `insert into public.enquiries
+         (tutor_id, parent_name, contact_phone, contact_email, student_level, message, ip_hash)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        tutor.id,
+        input.parentName,
+        input.contactPhone,
+        input.contactEmail,
+        input.studentLevel,
+        input.message,
+        check.ipHash,
+      ],
+    );
+  } catch (error) {
+    console.error("sendEnquiry", error);
+    saved = false;
+  }
+  if (!saved) {
     redirect(`${formPath}?invalid=save`);
   }
 
-  const tutorEmail = tutor.profiles?.email ?? "";
+  const tutorEmail = tutor.email ?? "";
   after(async () => {
     const message = enquiryEmail({ tutorName: tutor.display_name, ...input });
     await sendEmail(tutorEmail, message.subject, message.text, input.contactEmail || undefined);

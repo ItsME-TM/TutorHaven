@@ -1,7 +1,7 @@
 -- RLS and trigger checks. Everything runs in one transaction that is rolled
 -- back at the end, so it is safe to run against any database (local or the
--- Supabase SQL editor). Any failed check raises an exception.
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_checks.sql
+-- Neon SQL editor). Any failed check raises an exception.
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/rls_checks.sql
 
 begin;
 

@@ -12,8 +12,8 @@ import { buildMapPoints } from "./map-points";
 import { tutorsNear } from "./nearby";
 import { MEDIUM_SLUGS } from "@/lib/mediums";
 import { loadTaxonomy, loadTutorRecords, type Taxonomy } from "./source";
-import { fetchLiveTutorRecords, fetchTaxonomy } from "./supabase-source";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { fetchLiveTutorRecords, fetchTaxonomy } from "./db-source";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import type {
   CountBySlug,
   District,
@@ -35,9 +35,9 @@ import type {
 const TAG_TAXONOMY = "taxonomy";
 const TAG_TUTORS = "tutors";
 
-/** Supabase when configured, otherwise the local CSV files. */
+/** The database when configured, otherwise the local CSV files. */
 async function taxonomy(): Promise<Taxonomy> {
-  return isSupabaseConfigured ? fetchTaxonomy() : loadTaxonomy();
+  return isDatabaseConfigured ? fetchTaxonomy() : loadTaxonomy();
 }
 
 // ---------- Taxonomy ----------
@@ -87,7 +87,7 @@ export async function getSubjectBySlug(slug: string): Promise<Subject | null> {
 type LiveTutorIndex = { list: readonly Tutor[]; bySlug: Map<string, Tutor> };
 
 // Local sample data never changes while running, so resolve it once per process.
-// With Supabase every exported function below is cached with "use cache" and
+// With a database every exported function below is cached with "use cache" and
 // tagged, and the index is rebuilt whenever the "tutors" tag is revalidated.
 let localTutorIndex: LiveTutorIndex | null = null;
 
@@ -96,7 +96,7 @@ function buildIndex(list: Tutor[]): LiveTutorIndex {
 }
 
 async function loadLiveTutorIndex(): Promise<LiveTutorIndex> {
-  if (isSupabaseConfigured) {
+  if (isDatabaseConfigured) {
     return buildIndex(await listAllLiveTutors());
   }
   if (localTutorIndex) {
@@ -114,7 +114,7 @@ async function loadLiveTutorIndex(): Promise<LiveTutorIndex> {
 /** Every live tutor, resolved. Cached as one entry shared by the functions below. */
 export async function listAllLiveTutors(): Promise<Tutor[]> {
   cacheTag(TAG_TUTORS);
-  if (!isSupabaseConfigured) {
+  if (!isDatabaseConfigured) {
     return [...(await loadLiveTutorIndex()).list];
   }
   const [records, tax] = await Promise.all([fetchLiveTutorRecords(), fetchTaxonomy()]);

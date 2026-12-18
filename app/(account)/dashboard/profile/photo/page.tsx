@@ -9,7 +9,8 @@ import { WizardSteps } from "@/components/dashboard/wizard-steps";
 import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
-import { isSupabaseConfigured, photoPublicUrl } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
+import { photoPublicUrl } from "@/lib/storage-env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { saveBio } from "../../actions";
 
@@ -27,9 +28,9 @@ export default function PhotoPage() {
 }
 
 async function PhotoAndBio() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase, user } = await requireSession("/dashboard/profile/photo");
-  const tutor = await getOwnTutor(supabase, user.id);
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db, user } = await requireSession("/dashboard/profile/photo");
+  const tutor = await getOwnTutor(db, user.id);
   if (!tutor) redirect("/dashboard/profile/basics");
 
   return (
@@ -37,7 +38,6 @@ async function PhotoAndBio() {
       <WizardSteps current="photo" hasProfile />
       <Panel title="4. Photo">
         <PhotoUploader
-          tutorId={tutor.row.id}
           name={tutor.row.display_name}
           photoUrl={photoPublicUrl(tutor.row.photo_path)}
         />

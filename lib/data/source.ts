@@ -5,12 +5,12 @@ import { SAMPLE_TUTORS } from "./sample-tutors";
 import type { District, Level, Subject, Town, TutorRecord } from "./types";
 
 /**
- * LOCAL DATA SOURCE (temporary). Reads taxonomy from supabase/seed/*.csv and
- * tutors from sample-tutors.ts. When Supabase is set up, replace this file's
- * functions with Supabase queries; lib/data/index.ts and the pages stay the same.
+ * LOCAL DATA SOURCE (temporary). Reads taxonomy from db/seed/*.csv and
+ * tutors from sample-tutors.ts. Used in demo mode (no DATABASE_URL); with a
+ * database, lib/data/db-source.ts serves the same shapes.
  */
 
-const SEED_DIR = path.join(process.cwd(), "supabase", "seed");
+const SEED_DIR = path.join(process.cwd(), "db", "seed");
 
 type CsvRow = Record<string, string>;
 

@@ -9,7 +9,7 @@ import { NotConnected } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
 import { getLevels, getSubjects } from "@/lib/data";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { saveSubjects } from "../../actions";
 
@@ -27,9 +27,9 @@ export default function SubjectsPage() {
 }
 
 async function SubjectsForm() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase, user } = await requireSession("/dashboard/profile/subjects");
-  const tutor = await getOwnTutor(supabase, user.id);
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db, user } = await requireSession("/dashboard/profile/subjects");
+  const tutor = await getOwnTutor(db, user.id);
   if (!tutor) redirect("/dashboard/profile/basics");
   const [subjects, levels] = await Promise.all([getSubjects(), getLevels()]);
 

@@ -9,7 +9,7 @@ import { requireSession } from "@/lib/auth";
 import { tutorPath } from "@/lib/routes";
 import { site } from "@/lib/site";
 import { suggestSlug } from "@/lib/slug";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { saveBasics } from "../../actions";
 
@@ -27,9 +27,9 @@ export default function BasicsPage() {
 }
 
 async function BasicsForm() {
-  if (!isSupabaseConfigured) return <NotConnected />;
-  const { supabase, user, profile } = await requireSession("/dashboard/profile/basics");
-  const tutor = await getOwnTutor(supabase, user.id);
+  if (!isBackendConfigured) return <NotConnected />;
+  const { db, user, profile } = await requireSession("/dashboard/profile/basics");
+  const tutor = await getOwnTutor(db, user.id);
   const row = tutor?.row;
   const slugLocked = Boolean(row?.published_at);
   const host = site.url.replace(/^https?:\/\//, "");

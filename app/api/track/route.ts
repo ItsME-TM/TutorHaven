@@ -1,5 +1,6 @@
 import { after, type NextRequest } from "next/server";
-import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { serviceDb } from "@/lib/db";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { isBot, parseTrackParams } from "@/lib/tracking";
 
 /**
@@ -13,22 +14,19 @@ const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBR
 
 function record(request: NextRequest) {
   const event = parseTrackParams(request.nextUrl.searchParams);
-  if (!event || !isAdminClientConfigured || isBot(request.headers.get("user-agent"))) {
+  if (!event || !isDatabaseConfigured || isBot(request.headers.get("user-agent"))) {
     return;
   }
   after(async () => {
-    const db = adminClient();
-    const { data: tutor } = await db
-      .from("tutors")
-      .select("id")
-      .eq("slug", event.slug)
-      .eq("status", "live")
-      .maybeSingle<{ id: string }>();
-    if (tutor) {
-      const { error } = await db
-        .from("events")
-        .insert({ tutor_id: tutor.id, type: event.type, page: event.page });
-      if (error) console.error("track", error.message);
+    try {
+      // Only counts live tutors: the select finds nothing for any other slug.
+      await serviceDb().exec(
+        `insert into public.events (tutor_id, type, page)
+         select id, $2, $3 from public.tutors where slug = $1 and status = 'live'`,
+        [event.slug, event.type, event.page],
+      );
+    } catch (error) {
+      console.error("track", error);
     }
   });
 }

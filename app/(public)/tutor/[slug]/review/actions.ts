@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { tutorPath, tutorReviewPath } from "@/lib/routes";
 import { checkPublicForm } from "@/lib/spam";
-import { adminClient, isAdminClientConfigured } from "@/lib/supabase/admin";
+import { serviceDb } from "@/lib/db";
+import { isDatabaseConfigured } from "@/lib/db/env";
 import { invalidFields, reviewSchema } from "@/lib/validation/public-forms";
 import { formString } from "@/lib/validation/tutor";
 
@@ -33,38 +34,46 @@ export async function submitReview(form: FormData) {
   if (!parsed.success) {
     redirect(`${formPath}?invalid=${invalidFields(parsed.error.issues)}`);
   }
-  if (!isAdminClientConfigured) {
+  if (!isDatabaseConfigured) {
     redirect(thanks);
   }
 
-  const db = adminClient();
+  const db = serviceDb();
   const check = await checkPublicForm(db, "reviews", form);
   if (!check.ok) {
     redirect(`${formPath}?invalid=${check.reason}`);
   }
 
-  const { data: tutor } = await db
-    .from("tutors")
-    .select("id")
-    .eq("slug", slug)
-    .eq("status", "live")
-    .maybeSingle<{ id: string }>();
+  const tutor = await db.one<{ id: string }>(
+    "select id from public.tutors where slug = $1 and status = 'live'",
+    [slug],
+  );
   if (!tutor) {
     redirect(tutorPath(slug));
   }
 
   const input = parsed.data;
-  const { error } = await db.from("reviews").insert({
-    tutor_id: tutor.id,
-    reviewer_name: input.reviewerName,
-    reviewer_relation: input.reviewerRelation,
-    rating: input.rating,
-    body: input.body,
-    reviewer_contact: input.reviewerContact,
-    ip_hash: check.ipHash,
-  });
-  if (error) {
-    console.error("submitReview", error.message);
+  let saved = true;
+  try {
+    await db.exec(
+      `insert into public.reviews
+         (tutor_id, reviewer_name, reviewer_relation, rating, body, reviewer_contact, ip_hash)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        tutor.id,
+        input.reviewerName,
+        input.reviewerRelation,
+        input.rating,
+        input.body,
+        input.reviewerContact,
+        check.ipHash,
+      ],
+    );
+  } catch (error) {
+    console.error("submitReview", error);
+    saved = false;
+  }
+  if (!saved) {
     redirect(`${formPath}?invalid=save`);
   }
   redirect(thanks);
