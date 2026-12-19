@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requestOrigin } from "@/lib/auth";
+import { postThroughAuthProxy } from "@/lib/auth-proxy";
 import { neonAuth } from "@/lib/neon-auth";
 import { safeNextPath } from "@/lib/safe-next";
 import { formString } from "@/lib/validation/tutor";
@@ -14,38 +15,47 @@ function callbackUrl(origin: string, next: string) {
 export async function sendMagicLink(form: FormData) {
   const next = safeNextPath(formString(form, "next"));
   const email = z.email().safeParse(formString(form, "email").trim().toLowerCase());
-  const auth = neonAuth();
-  if (!auth) {
+  if (!neonAuth()) {
     redirect("/login?error=not_configured");
   }
   if (!email.success) {
     redirect(`/login?error=email&next=${encodeURIComponent(next)}`);
   }
 
-  const { error } = await auth.signIn.magicLink({
+  const result = await postThroughAuthProxy(["sign-in", "magic-link"], {
     email: email.data,
     callbackURL: callbackUrl(await requestOrigin(), next),
   });
-  if (error) {
-    console.error("Magic link failed", error.message);
+  if (!result?.ok) {
+    console.error("Magic link failed", {
+      status: result?.status,
+      code: result?.data?.code,
+      message: result?.data?.message,
+    });
     redirect(`/login?error=send&next=${encodeURIComponent(next)}`);
+  }
+  if (!result.cookieNames.some((name) => name.includes("session_challenge"))) {
+    console.warn("Magic link sent without a challenge cookie", { cookies: result.cookieNames });
   }
   redirect(`/login?sent=1`);
 }
 
 export async function signInWithGoogle(form: FormData) {
   const next = safeNextPath(formString(form, "next"));
-  const auth = neonAuth();
-  if (!auth) {
+  if (!neonAuth()) {
     redirect("/login?error=not_configured");
   }
-  const { data, error } = await auth.signIn.social({
+  const result = await postThroughAuthProxy(["sign-in", "social"], {
     provider: "google",
     callbackURL: callbackUrl(await requestOrigin(), next),
   });
-  const url = data && "url" in data && typeof data.url === "string" ? data.url : null;
-  if (error || !url) {
-    console.error("Google sign-in failed", error?.message);
+  const url = typeof result?.data?.url === "string" ? result.data.url : null;
+  if (!result?.ok || !url) {
+    console.error("Google sign-in failed", {
+      status: result?.status,
+      code: result?.data?.code,
+      message: result?.data?.message,
+    });
     redirect(`/login?error=google&next=${encodeURIComponent(next)}`);
   }
   redirect(url);
