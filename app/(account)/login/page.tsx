@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Mail } from "lucide-react";
 import { Field, FormMessage, NotConnected, TextInput } from "@/components/forms/fields";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/forms/pending-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { safeNextPath } from "@/lib/safe-next";
 import { site } from "@/lib/site";
@@ -64,10 +64,15 @@ async function LoginForms({ searchParams }: Pick<PageProps<"/login">, "searchPar
 
       <form action={signInWithGoogle}>
         <input type="hidden" name="next" value={next} />
-        <Button type="submit" variant="outline" size="lg" className="h-11 w-full">
+        <PendingButton
+          variant="outline"
+          size="lg"
+          className="h-11 w-full"
+          pendingLabel="Opening Google…"
+        >
           <GoogleIcon />
           Continue with Google
-        </Button>
+        </PendingButton>
       </form>
 
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -81,10 +86,10 @@ async function LoginForms({ searchParams }: Pick<PageProps<"/login">, "searchPar
         <Field label="Email" hint="We email you a one-time sign-in link. No password needed.">
           <TextInput type="email" name="email" required autoComplete="email" inputMode="email" />
         </Field>
-        <Button type="submit" size="lg" className="h-11 w-full">
+        <PendingButton size="lg" className="h-11 w-full" pendingLabel="Sending your link…">
           <Mail aria-hidden />
           Email me a sign-in link
-        </Button>
+        </PendingButton>
       </form>
     </div>
   );
