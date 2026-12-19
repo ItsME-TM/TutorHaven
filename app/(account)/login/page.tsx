@@ -53,7 +53,8 @@ async function LoginForms({ searchParams }: Pick<PageProps<"/login">, "searchPar
   if (first(params.sent)) {
     return (
       <FormMessage tone="success">
-        Check your email for a sign-in link. It works once and expires after an hour.
+        Check your email for a sign-in link. It works once and expires after 5 minutes, so open the
+        newest email.
       </FormMessage>
     );
   }
