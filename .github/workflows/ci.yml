@@ -93,3 +93,5 @@ jobs:
           DATABASE_URL: postgres://neondb_owner:owner@localhost:5432/neondb
       - name: RLS checks
         run: psql "postgres://neondb_owner:owner@localhost:5432/neondb" -v ON_ERROR_STOP=1 -f db/tests/rls_checks.sql
+      - name: SEO progress log checks
+        run: psql "postgres://neondb_owner:owner@localhost:5432/neondb" -v ON_ERROR_STOP=1 -f db/tests/seo_progress_checks.sql
