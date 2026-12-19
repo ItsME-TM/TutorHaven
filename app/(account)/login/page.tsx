@@ -21,6 +21,8 @@ const ERRORS: Record<string, string> = {
   send: "We could not send the email. Wait a minute and try again.",
   google: "Google sign-in did not start. Try again or use your email.",
   callback: "That sign-in link has expired or was already used. Ask for a new one.",
+  other_browser:
+    "Open the sign-in link in the same browser where you asked for it. Ask for a new one and try again there.",
   not_configured: "Sign-in is not connected yet.",
 };
 
