@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/dashboard/action-form";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
+import { EditTabs } from "@/components/dashboard/edit-tabs";
 import { Field, NotConnected, TextArea, TextInput } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
@@ -12,7 +13,7 @@ import { getOwnTutor } from "@/lib/tutor-account";
 import { FAQ_ANSWER_MAX, FAQ_QUESTION_MAX, MAX_TUTOR_FAQS } from "@/lib/validation/tutor";
 import { saveFaqs } from "../../actions";
 
-export const metadata: Metadata = { title: "Your profile: questions parents ask" };
+export const metadata: Metadata = { title: "Edit profile: questions parents ask" };
 
 const EXAMPLE_QUESTIONS = [
   "Can my child join in the middle of the year?",
@@ -23,7 +24,8 @@ const EXAMPLE_QUESTIONS = [
 export default function FaqsPage() {
   return (
     <div className="flex flex-col gap-5">
-      <DashboardHeader title="Questions parents ask" />
+      <DashboardHeader title="Edit profile" />
+      <EditTabs current="faqs" />
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <FaqsForm />
       </Suspense>
@@ -35,7 +37,7 @@ async function FaqsForm() {
   if (!isBackendConfigured) return <NotConnected />;
   const { db, user } = await requireSession("/dashboard/profile/faqs");
   const tutor = await getOwnTutor(db, user.id);
-  if (!tutor) redirect("/dashboard/profile/basics");
+  if (!tutor) redirect("/dashboard/setup");
   const faqs = parseTutorFaqs(tutor.row.faqs);
 
   return (
@@ -45,7 +47,7 @@ async function FaqsForm() {
         and help it show up in Google. Leave a row empty to remove it. Examples:{" "}
         {EXAMPLE_QUESTIONS.join(" · ")}
       </p>
-      <ActionForm action={saveFaqs} submitLabel="Save questions">
+      <ActionForm action={saveFaqs} submitLabel="Save">
         {Array.from({ length: MAX_TUTOR_FAQS }, (_, index) => (
           <fieldset key={index} className="flex flex-col gap-2 rounded-xl border p-3">
             <legend className="px-1 text-sm font-medium">Question {index + 1}</legend>

@@ -85,23 +85,15 @@ export default async function MessagePage({
         <Field label="Your name">
           <TextInput name="parentName" required minLength={2} maxLength={80} autoComplete="name" />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Phone or WhatsApp" hint="Phone or email is needed.">
-            <TextInput
-              name="contactPhone"
-              type="tel"
-              inputMode="tel"
-              maxLength={20}
-              autoComplete="tel"
-              placeholder="077 123 4567"
-            />
-          </Field>
-          <Field label="Email (optional)">
-            <TextInput name="contactEmail" type="email" maxLength={200} autoComplete="email" />
-          </Field>
-        </div>
-        <Field label="Student's grade or exam (optional)">
-          <TextInput name="studentLevel" maxLength={80} placeholder="e.g. Grade 10, 2027 A/L" />
+        <Field label="Phone or WhatsApp">
+          <TextInput
+            name="contactPhone"
+            type="tel"
+            inputMode="tel"
+            maxLength={20}
+            autoComplete="tel"
+            placeholder="077 123 4567"
+          />
         </Field>
         <Field label="Message">
           <TextArea
@@ -110,9 +102,22 @@ export default async function MessagePage({
             minLength={10}
             maxLength={1500}
             rows={5}
-            placeholder="Hello, is there space in the Saturday class for my son?"
+            defaultValue={`Hello ${tutor.displayName}, I would like to ask about your classes.`}
           />
         </Field>
+        <details className="rounded-lg border px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium">
+            No phone number, or want to add the grade?
+          </summary>
+          <div className="grid gap-4 pt-3 pb-1 sm:grid-cols-2">
+            <Field label="Email" hint="Use this instead of a phone number.">
+              <TextInput name="contactEmail" type="email" maxLength={200} autoComplete="email" />
+            </Field>
+            <Field label="Student's grade or exam">
+              <TextInput name="studentLevel" maxLength={80} placeholder="e.g. Grade 10, 2027 A/L" />
+            </Field>
+          </div>
+        </details>
         <Turnstile />
         <Button type="submit" size="lg" className="h-11 w-full sm:w-fit sm:px-6">
           Send message

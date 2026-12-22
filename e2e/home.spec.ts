@@ -7,7 +7,7 @@ test("home page shows the brand and search, and search finds a tutor", async ({ 
   await expect(page).toHaveTitle(new RegExp(SITE_NAME));
   await expect(page.getByRole("link", { name: SITE_NAME, exact: true })).toBeVisible();
 
-  await page.getByRole("searchbox", { name: "Subject, town or tutor name" }).fill("physics jaffna");
+  await page.getByRole("combobox", { name: "Subject, town or tutor name" }).fill("physics jaffna");
   await page.getByRole("button", { name: "Search" }).click();
 
   await expect(page).toHaveURL(/\/search\?q=physics\+jaffna/);

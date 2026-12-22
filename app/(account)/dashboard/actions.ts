@@ -1,10 +1,13 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { getSession, type Profile } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { CLASS_TYPES, MEDIUMS, type ClassType, type Medium } from "@/lib/data/types";
-import { pgErrorCode, serviceDb } from "@/lib/db";
+import { getLevels, getSubjects, getTowns } from "@/lib/data";
+import { pgErrorCode, serviceDb, type Queryable } from "@/lib/db";
 import { neonAuth } from "@/lib/neon-auth";
+import { slugCandidates, suggestHeadline } from "@/lib/quick-setup";
 import {
   PHOTO_BUCKET,
   VERIFICATION_BUCKET,
@@ -20,7 +23,7 @@ import {
   VERIFICATION_FILE_TYPES,
   verificationSchema,
 } from "@/lib/validation/public-forms";
-import { getOwnTutor, refreshPublicPages, tutorProgress } from "@/lib/tutor-account";
+import { getOwnTutor, type OwnTutor, refreshPublicPages, tutorProgress } from "@/lib/tutor-account";
 import {
   basicsSchema,
   bioSchema,
@@ -31,6 +34,7 @@ import {
   issueMessages,
   MAX_TUTOR_FAQS,
   photoPathSchema,
+  setupSchema,
   subjectsSchema,
 } from "@/lib/validation/tutor";
 
@@ -48,7 +52,7 @@ async function ownTutorOrRedirect() {
   const session = await sessionOrRedirect();
   const tutor = await getOwnTutor(session.db, session.user.id);
   if (!tutor) {
-    redirect("/dashboard/profile/basics");
+    redirect("/dashboard/setup");
   }
   return { ...session, tutor };
 }
@@ -71,10 +75,135 @@ function afterSave(slug: string, status: string) {
   }
 }
 
-// ---------- Step 1: basics (creates the profile the first time) ----------
+/** Shows the new values everywhere in the dashboard and keeps the tutor on the page. */
+function savedInPlace(tutor: OwnTutor): ActionState {
+  afterSave(tutor.row.slug, tutor.row.status);
+  refresh();
+  return { message: "Saved." };
+}
+
+/** Subject and grade pairs from the SubjectsEditor fields. */
+function subjectPairs(form: FormData): { subjectId: number; levelId: number }[] {
+  const pairs = new Map<string, { subjectId: number; levelId: number }>();
+  for (const rowKey of formStrings(form, "row")) {
+    const subjectId = Number(formString(form, `subject-${rowKey}`));
+    if (!subjectId) continue;
+    for (const level of formStrings(form, `levels-${rowKey}`)) {
+      const levelId = Number(level);
+      if (levelId) pairs.set(`${subjectId}:${levelId}`, { subjectId, levelId });
+    }
+  }
+  return Array.from(pairs.values());
+}
+
+async function insertSubjects(
+  tx: Queryable,
+  tutorId: string,
+  pairs: { subjectId: number; levelId: number }[],
+) {
+  await tx.exec(
+    `insert into public.tutor_subjects (tutor_id, subject_id, level_id)
+     select $1, pair.subject_id, pair.level_id
+     from unnest($2::smallint[], $3::smallint[]) as pair (subject_id, level_id)`,
+    [tutorId, pairs.map((pair) => pair.subjectId), pairs.map((pair) => pair.levelId)],
+  );
+}
+
+function chosenMediums(form: FormData): string[] {
+  return formStrings(form, "mediums").filter((value) => MEDIUMS.includes(value as Medium));
+}
+
+// ---------- One-page setup: creates the profile ----------
+
+const SLUG_ATTEMPTS = 20;
+
+export async function createProfile(_state: ActionState, form: FormData): Promise<ActionState> {
+  const { db, user, profile } = await sessionOrRedirect();
+  if (await getOwnTutor(db, user.id)) {
+    redirect("/dashboard");
+  }
+  const parsed = setupSchema.safeParse({
+    displayName: formString(form, "displayName"),
+    phonePublic: formString(form, "phonePublic"),
+    phoneIsWhatsapp: form.get("phoneIsWhatsapp") === "on",
+    pairs: subjectPairs(form),
+    mediums: chosenMediums(form),
+    townId: Number(formString(form, "townId")) || null,
+    online: form.get("online") === "on",
+  });
+  if (!parsed.success) {
+    return { errors: issueMessages(parsed.error) };
+  }
+  const input = parsed.data;
+
+  const [subjects, levels, towns] = await Promise.all([getSubjects(), getLevels(), getTowns()]);
+  const subject = subjects.find((item) => item.id === input.pairs[0].subjectId);
+  const town = towns.find((item) => item.id === input.townId) ?? null;
+  if (!subject || (input.townId !== null && !town)) {
+    return { errors: ["Choose a subject and a town from the lists."] };
+  }
+  const levelIds = new Set(
+    input.pairs.filter((pair) => pair.subjectId === subject.id).map((pair) => pair.levelId),
+  );
+  const headline = suggestHeadline({
+    subject: subject.nameEn,
+    levels: levels.filter((level) => levelIds.has(level.id)).map((level) => level.nameEn),
+    town: town?.nameEn ?? null,
+    online: input.online,
+  });
+
+  // The link is picked for them; a taken one gets "-2", "-3" and so on.
+  let result: string | true = "error";
+  const slugs = slugCandidates(input.displayName, subject.slug, town?.slug ?? null, SLUG_ATTEMPTS);
+  for (const slug of slugs) {
+    result = await attempt("createProfile", () =>
+      db.tx(async (tx) => {
+        const created = await tx.one<{ id: string }>(
+          `insert into public.tutors
+             (user_id, slug, display_name, headline, phone_public, whatsapp, mediums, class_types)
+           values ($1, $2, $3, $4, $5, $6, $7, $8)
+           returning id`,
+          [
+            user.id,
+            slug,
+            input.displayName,
+            headline,
+            input.phonePublic,
+            input.phoneIsWhatsapp ? input.phonePublic : null,
+            input.mediums,
+            input.online ? ["online"] : [],
+          ],
+        );
+        if (!created) throw new Error("The profile was not created");
+        await insertSubjects(tx, created.id, input.pairs);
+        if (town) {
+          await tx.exec(
+            "insert into public.tutor_locations (tutor_id, town_id, sort) values ($1, $2, 0)",
+            [created.id, town.id],
+          );
+        }
+        if (!profile.full_name) {
+          await tx.exec("update public.profiles set full_name = $1 where id = $2", [
+            input.displayName,
+            user.id,
+          ]);
+        }
+      }),
+    );
+    if (result !== "23505") break;
+    // A double tap can create the profile first; that also reports a duplicate.
+    if (await getOwnTutor(db, user.id)) redirect("/dashboard");
+  }
+  if (result !== true) {
+    return { errors: ["Could not create your profile. Please try again."] };
+  }
+  redirect("/dashboard?created=1");
+}
+
+// ---------- Edit profile: basics ----------
 
 export async function saveBasics(_state: ActionState, form: FormData): Promise<ActionState> {
-  const { db, user, profile } = await sessionOrRedirect();
+  const { db, tutor } = await ownTutorOrRedirect();
   const parsed = basicsSchema.safeParse({
     displayName: formString(form, "displayName"),
     headline: formString(form, "headline"),
@@ -90,50 +219,28 @@ export async function saveBasics(_state: ActionState, form: FormData): Promise<A
     return { errors: issueMessages(parsed.error) };
   }
   const input = parsed.data;
-  const values = [
-    input.displayName,
-    input.headline,
-    input.yearsExperience,
-    input.qualifications,
-    input.phonePublic,
-    input.whatsapp,
-    input.facebookUrl,
-    input.youtubeUrl,
-  ];
-
-  const existing = await getOwnTutor(db, user.id);
-  let result: string | true;
-  if (existing) {
-    // The URL is fixed once published (also enforced by a database trigger).
-    const slug = existing.row.published_at ? existing.row.slug : input.slug;
-    result = await attempt("saveBasics", () =>
-      db.exec(
-        `update public.tutors set display_name = $1, headline = $2, years_experience = $3,
-           qualifications = $4, phone_public = $5, whatsapp = $6, facebook_url = $7,
-           youtube_url = $8, slug = $9
-         where id = $10`,
-        [...values, slug, existing.row.id],
-      ),
-    );
-    if (result === true) afterSave(existing.row.slug, existing.row.status);
-  } else {
-    result = await attempt("saveBasics", () =>
-      db.tx(async (tx) => {
-        await tx.exec(
-          `insert into public.tutors (display_name, headline, years_experience, qualifications,
-             phone_public, whatsapp, facebook_url, youtube_url, slug, user_id)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [...values, input.slug, user.id],
-        );
-        if (!(profile as Profile).full_name) {
-          await tx.exec("update public.profiles set full_name = $1 where id = $2", [
-            input.displayName,
-            user.id,
-          ]);
-        }
-      }),
-    );
-  }
+  // The URL is fixed once published (also enforced by a database trigger).
+  const slug = tutor.row.published_at ? tutor.row.slug : input.slug;
+  const result = await attempt("saveBasics", () =>
+    db.exec(
+      `update public.tutors set display_name = $1, headline = $2, years_experience = $3,
+         qualifications = $4, phone_public = $5, whatsapp = $6, facebook_url = $7,
+         youtube_url = $8, slug = $9
+       where id = $10`,
+      [
+        input.displayName,
+        input.headline,
+        input.yearsExperience,
+        input.qualifications,
+        input.phonePublic,
+        input.whatsapp,
+        input.facebookUrl,
+        input.youtubeUrl,
+        slug,
+        tutor.row.id,
+      ],
+    ),
+  );
 
   if (result === "23505") {
     return { errors: ["That profile link is already taken. Try adding your town or subject."] };
@@ -141,23 +248,14 @@ export async function saveBasics(_state: ActionState, form: FormData): Promise<A
   if (result !== true) {
     return { errors: ["Could not save. Please try again."] };
   }
-  redirect("/dashboard/profile/subjects");
+  return savedInPlace(tutor);
 }
 
-// ---------- Step 2: subjects and grades ----------
+// ---------- Edit profile: subjects and grades ----------
 
 export async function saveSubjects(_state: ActionState, form: FormData): Promise<ActionState> {
   const { db, tutor } = await ownTutorOrRedirect();
-  const pairs = new Map<string, { subjectId: number; levelId: number }>();
-  for (const rowKey of formStrings(form, "row")) {
-    const subjectId = Number(formString(form, `subject-${rowKey}`));
-    if (!subjectId) continue;
-    for (const level of formStrings(form, `levels-${rowKey}`)) {
-      const levelId = Number(level);
-      if (levelId) pairs.set(`${subjectId}:${levelId}`, { subjectId, levelId });
-    }
-  }
-  const parsed = subjectsSchema.safeParse({ pairs: Array.from(pairs.values()) });
+  const parsed = subjectsSchema.safeParse({ pairs: subjectPairs(form) });
   if (!parsed.success) {
     return { errors: issueMessages(parsed.error) };
   }
@@ -165,26 +263,16 @@ export async function saveSubjects(_state: ActionState, form: FormData): Promise
   const saved = await attempt("saveSubjects", () =>
     db.tx(async (tx) => {
       await tx.exec("delete from public.tutor_subjects where tutor_id = $1", [tutor.row.id]);
-      await tx.exec(
-        `insert into public.tutor_subjects (tutor_id, subject_id, level_id)
-         select $1, pair.subject_id, pair.level_id
-         from unnest($2::smallint[], $3::smallint[]) as pair (subject_id, level_id)`,
-        [
-          tutor.row.id,
-          parsed.data.pairs.map((pair) => pair.subjectId),
-          parsed.data.pairs.map((pair) => pair.levelId),
-        ],
-      );
+      await insertSubjects(tx, tutor.row.id, parsed.data.pairs);
     }),
   );
   if (saved !== true) {
     return { errors: ["Could not save your subjects. Please try again."] };
   }
-  afterSave(tutor.row.slug, tutor.row.status);
-  redirect("/dashboard/profile/classes");
+  return savedInPlace(tutor);
 }
 
-// ---------- Step 3: classes, mediums, fees and locations ----------
+// ---------- Edit profile: classes, mediums, fees and locations ----------
 
 function parseNumberOrNull(value: string): number | null {
   if (value.trim() === "") return null;
@@ -211,7 +299,7 @@ export async function saveClasses(_state: ActionState, form: FormData): Promise<
   });
 
   const parsed = classesSchema.safeParse({
-    mediums: formStrings(form, "mediums").filter((value) => MEDIUMS.includes(value as Medium)),
+    mediums: chosenMediums(form),
     classTypes: formStrings(form, "classTypes").filter((value) =>
       CLASS_TYPES.includes(value as ClassType),
     ),
@@ -264,11 +352,10 @@ export async function saveClasses(_state: ActionState, form: FormData): Promise<
   if (saved !== true) {
     return { errors: ["Could not save your classes. Please try again."] };
   }
-  afterSave(tutor.row.slug, tutor.row.status);
-  redirect("/dashboard/profile/photo");
+  return savedInPlace(tutor);
 }
 
-// ---------- Step 4: bio and photo ----------
+// ---------- Edit profile: bio and photo ----------
 
 export async function saveBio(_state: ActionState, form: FormData): Promise<ActionState> {
   const { db, tutor } = await ownTutorOrRedirect();
@@ -282,8 +369,11 @@ export async function saveBio(_state: ActionState, form: FormData): Promise<Acti
   if (saved !== true) {
     return { errors: ["Could not save your bio. Please try again."] };
   }
-  afterSave(tutor.row.slug, tutor.row.status);
-  redirect("/dashboard?saved=1");
+  // The bio is usually the last thing missing, so drafts go straight to "Send for review".
+  if (["draft", "rejected"].includes(tutor.row.status)) {
+    redirect("/dashboard?saved=1");
+  }
+  return savedInPlace(tutor);
 }
 
 /** Largest photo the uploader may send. It resizes to 800 px WebP first (about 60 KB). */
@@ -332,7 +422,7 @@ export async function uploadPhoto(form: FormData): Promise<ActionState> {
   return { message: "Photo saved." };
 }
 
-// ---------- Optional: tutor-written FAQ ----------
+// ---------- Edit profile: tutor-written FAQ ----------
 
 export async function saveFaqs(_state: ActionState, form: FormData): Promise<ActionState> {
   const { db, tutor } = await ownTutorOrRedirect();
@@ -354,8 +444,7 @@ export async function saveFaqs(_state: ActionState, form: FormData): Promise<Act
   if (saved !== true) {
     return { errors: ["Could not save your questions. Please try again."] };
   }
-  afterSave(tutor.row.slug, tutor.row.status);
-  return { message: "Questions saved." };
+  return savedInPlace(tutor);
 }
 
 // ---------- Review and account ----------
@@ -364,7 +453,9 @@ export async function submitForReview(_state: ActionState, _form: FormData): Pro
   const { db, tutor } = await ownTutorOrRedirect();
   const { missing } = tutorProgress(tutor);
   if (missing.length > 0) {
-    return { errors: [`Before sending for review, add ${missing.join(", ")}.`] };
+    return {
+      errors: [`Before sending for review, add ${missing.map((item) => item.what).join(", ")}.`],
+    };
   }
   if (!["draft", "rejected"].includes(tutor.row.status)) {
     return { errors: ["Your profile is already in review or live."] };

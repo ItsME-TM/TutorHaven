@@ -91,6 +91,23 @@ export const subjectsSchema = z.object({
     .min(1, "Add at least one subject and grade"),
 });
 
+/** The one-page setup for new tutors: only what a parent needs to find and call them. */
+export const setupSchema = z
+  .object({
+    displayName: basicsSchema.shape.displayName,
+    phonePublic: phone.refine((value) => value !== "", "Enter a phone number parents can call"),
+    phoneIsWhatsapp: z.boolean(),
+    pairs: subjectsSchema.shape.pairs,
+    mediums: z.array(z.enum(MEDIUMS)).min(1, "Choose at least one medium"),
+    townId: z.number().int().positive().nullable(),
+    online: z.boolean(),
+  })
+  .refine((value) => value.townId !== null || value.online, {
+    message: "Choose a town where you teach, or tick “I teach online”",
+    path: ["townId"],
+  });
+export type SetupInput = z.infer<typeof setupSchema>;
+
 const locationSchema = z
   .object({
     townId: z.number().int().positive(),

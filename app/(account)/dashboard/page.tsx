@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
   BadgeCheck,
@@ -20,7 +21,7 @@ import { VerifiedBadge } from "@/components/verified-badge";
 import { ratingSummary } from "@/lib/reviews";
 import { ActionForm } from "@/components/dashboard/action-form";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
-import { WIZARD_STEPS } from "@/components/dashboard/wizard-steps";
+import { EDIT_SECTIONS, editSectionPath } from "@/components/dashboard/edit-tabs";
 import { FormMessage, NotConnected } from "@/components/forms/fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,7 +41,7 @@ export const metadata: Metadata = { title: "Tutor dashboard" };
 const STATUS: Record<string, { label: string; text: string; className: string }> = {
   draft: {
     label: "Draft",
-    text: "Only you can see it. Finish the steps, then send it for review.",
+    text: "Only you can see it. Send it for review to go live.",
     className: "bg-muted text-muted-foreground",
   },
   pending: {
@@ -84,16 +85,17 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
   const isAdmin = profile.role === "admin";
 
   if (!tutor) {
+    // New tutors go straight to the short setup form; admins may only want the admin area.
+    if (!isAdmin) redirect("/dashboard/setup");
     return (
       <>
-        {isAdmin && <AdminLink />}
+        <AdminLink />
         <Panel title="Create your free profile">
           <p className="text-muted-foreground">
-            Four short steps: basics, subjects, classes, and a photo with a bio. It takes about 10
-            minutes and you can save as you go.
+            One short form: your name, phone, subjects and town. You can add the rest later.
           </p>
           <Link
-            href="/dashboard/profile/basics"
+            href="/dashboard/setup"
             className={cn(buttonVariants({ size: "lg" }), "h-11 w-fit px-5")}
           >
             Start
@@ -132,6 +134,14 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
   return (
     <>
       {params.saved && <FormMessage tone="success">Saved.</FormMessage>}
+      {params.created && row.status === "draft" && (
+        <FormMessage tone="success">
+          Your profile is saved.{" "}
+          {progress.missing.length > 0
+            ? "Add what is listed below, then send it for review to go live."
+            : "Send it for review to go live."}
+        </FormMessage>
+      )}
       {params.submitted && (
         <FormMessage tone="success">
           Sent for review. We will email you when it is live.
@@ -155,10 +165,26 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
           )}
           {["draft", "rejected"].includes(row.status) && (
             <>
-              {progress.missing.length > 0 && (
-                <p className="text-sm">Still needed: {progress.missing.join(", ")}.</p>
+              {progress.missing.length > 0 ? (
+                <>
+                  <p className="text-sm font-medium">Still needed before you go live:</p>
+                  <ul className="flex flex-col gap-2">
+                    {progress.missing.map((item) => (
+                      <li key={item.what}>
+                        <Link
+                          href={editSectionPath(item.section)}
+                          className={cn(buttonVariants({ size: "lg" }), "h-11 w-full sm:w-fit")}
+                        >
+                          <Pencil aria-hidden />
+                          Add {item.what}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <ActionForm action={submitForReview} submitLabel="Send for review" />
               )}
-              <ActionForm action={submitForReview} submitLabel="Send for review" />
             </>
           )}
           {row.status === "pending" && (
@@ -192,14 +218,14 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
             <p className="text-sm text-muted-foreground">Your profile is complete. Nice work.</p>
           )}
           <div className="flex flex-wrap gap-2">
-            {WIZARD_STEPS.map((step, index) => (
+            {EDIT_SECTIONS.map((section) => (
               <Link
-                key={step.slug}
-                href={`/dashboard/profile/${step.slug}`}
+                key={section.slug}
+                href={editSectionPath(section.slug)}
                 className={buttonVariants({ variant: "outline", size: "sm" })}
               >
                 <Pencil aria-hidden />
-                {index + 1}. {step.label}
+                {section.label}
               </Link>
             ))}
           </div>

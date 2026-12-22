@@ -81,13 +81,17 @@ export function completeness(input: CompletenessInput): { score: number; tips: s
   return { score, tips };
 }
 
-/** Minimum a profile needs before it can be sent for review. */
-export function missingForReview(input: CompletenessInput): string[] {
-  const missing: string[] = [];
-  if (input.headline.length < 10) missing.push("a headline");
-  if (input.bio.length < 300) missing.push("a bio of at least 300 characters");
-  if (input.subjectCount === 0) missing.push("at least one subject");
-  if (input.locationCount === 0 && !input.teachesOnline) missing.push("a town or online classes");
-  if (input.phonePublic === "") missing.push("a phone number");
+export type MissingItem = { what: string; section: "basics" | "subjects" | "classes" | "photo" };
+
+/** Minimum a profile needs before it can be sent for review, and where to add it. */
+export function missingForReview(input: CompletenessInput): MissingItem[] {
+  const missing: MissingItem[] = [];
+  if (input.headline.length < 10) missing.push({ what: "a headline", section: "basics" });
+  if (input.bio.length < 300)
+    missing.push({ what: "a bio of at least 300 characters", section: "photo" });
+  if (input.subjectCount === 0) missing.push({ what: "at least one subject", section: "subjects" });
+  if (input.locationCount === 0 && !input.teachesOnline)
+    missing.push({ what: "a town or online classes", section: "classes" });
+  if (input.phonePublic === "") missing.push({ what: "a phone number", section: "basics" });
   return missing;
 }

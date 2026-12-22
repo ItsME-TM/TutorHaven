@@ -77,9 +77,15 @@ const SEARCH_STOP_WORDS = new Set([
   "classes",
   "tutor",
   "tutors",
+  "teacher",
+  "teachers",
+  "lesson",
+  "lessons",
   "in",
   "for",
   "near",
+  "me",
+  "at",
   "and",
 ]);
 
@@ -105,6 +111,9 @@ export function matchesSearch(tutor: Tutor, tokens: string[]): boolean {
   for (const item of tutor.locations) {
     parts.push(item.town.slug, item.town.nameEn, item.town.nameSi, item.town.nameTa);
     parts.push(item.district.nameEn);
+  }
+  if (tutor.classTypes.includes("online")) {
+    parts.push("online");
   }
   const haystack = parts.join(" ").toLowerCase();
 

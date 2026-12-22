@@ -13,7 +13,7 @@ const PATH = "/join";
 
 export const metadata: Metadata = {
   title: "List your tuition class for free",
-  description: `Get a free profile on ${site.name} that parents can find on Google and on the Sri Lanka tutor map. Takes about 10 minutes.`,
+  description: `Get a free profile on ${site.name} that parents can find on Google and on the Sri Lanka tutor map. One short form to start.`,
   alternates: { canonical: PATH },
 };
 
@@ -42,8 +42,8 @@ const BENEFITS = [
 
 const STEPS = [
   "Sign up with Google or your email.",
-  "Add your subjects, grades and the towns you teach in.",
-  "Write a short bio and add a clear photo.",
+  "Fill in one short form: name, phone, subjects and town.",
+  "Write a bio of a few sentences. A photo, fees and timetable can come later.",
   "We check your profile, usually within a day, and it goes live.",
 ];
 
