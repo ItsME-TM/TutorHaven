@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Languages, MapPin } from "lucide-react";
+import { CardContactButtons } from "@/components/contact-buttons";
 import { StarRating } from "@/components/star-rating";
 import { TutorAvatar } from "@/components/tutor-avatar";
 import { VerifiedBadge } from "@/components/verified-badge";
@@ -21,41 +22,44 @@ export function TutorCard({ tutor }: { tutor: Tutor }) {
 
   return (
     <article
-      className={cn("group relative flex h-full gap-3 p-3 sm:p-4", GLASS_CARD, INTERACTIVE_CARD)}
+      className={cn("group relative flex h-full flex-col p-3 sm:p-4", GLASS_CARD, INTERACTIVE_CARD)}
     >
-      <TutorAvatar name={tutor.displayName} photoUrl={tutor.photoUrl} size={48} />
-      <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="leading-tight font-semibold transition-colors group-hover:text-primary">
-          {/* The whole card is clickable through this link's ::after overlay. */}
-          <Link href={tutorPath(tutor.slug)} className="after:absolute after:inset-0">
-            {tutor.displayName}
-          </Link>
-          {isVerified && <VerifiedBadge compact className="ml-1.5 align-middle" />}
-        </h3>
-        <p className="line-clamp-2 text-sm text-muted-foreground">{tutor.headline}</p>
-        <p className="text-sm">{formatList(describeSubjects(tutor))}</p>
-        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-          {towns.length > 0 && (
+      <div className="flex gap-3">
+        <TutorAvatar name={tutor.displayName} photoUrl={tutor.photoUrl} size={48} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="leading-tight font-semibold transition-colors group-hover:text-primary">
+            {/* The whole card is clickable through this link's ::after overlay. */}
+            <Link href={tutorPath(tutor.slug)} className="after:absolute after:inset-0">
+              {tutor.displayName}
+            </Link>
+            {isVerified && <VerifiedBadge compact className="ml-1.5 align-middle" />}
+          </h3>
+          <p className="line-clamp-2 text-sm text-muted-foreground">{tutor.headline}</p>
+          <p className="text-sm">{formatList(describeSubjects(tutor))}</p>
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            {towns.length > 0 && (
+              <span className="flex items-center gap-1">
+                <MapPin className="size-3.5" aria-hidden />
+                {formatList(towns)}
+                {teachesOnline(tutor) && " + online"}
+              </span>
+            )}
+            {towns.length === 0 && teachesOnline(tutor) && (
+              <span className="flex items-center gap-1">
+                <MapPin className="size-3.5" aria-hidden />
+                Online
+              </span>
+            )}
             <span className="flex items-center gap-1">
-              <MapPin className="size-3.5" aria-hidden />
-              {formatList(towns)}
-              {teachesOnline(tutor) && " + online"}
+              <Languages className="size-3.5" aria-hidden />
+              {formatMediums(tutor.mediums)}
             </span>
-          )}
-          {towns.length === 0 && teachesOnline(tutor) && (
-            <span className="flex items-center gap-1">
-              <MapPin className="size-3.5" aria-hidden />
-              Online
-            </span>
-          )}
-          <span className="flex items-center gap-1">
-            <Languages className="size-3.5" aria-hidden />
-            {formatMediums(tutor.mediums)}
-          </span>
-          {fees && <span className="text-primary/90">{fees}</span>}
-          {rating && <StarRating summary={rating} />}
+            {fees && <span className="text-primary/90">{fees}</span>}
+            {rating && <StarRating summary={rating} />}
+          </div>
         </div>
       </div>
+      <CardContactButtons tutor={tutor} />
     </article>
   );
 }

@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/dashboard/action-form";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
+import { EditTabs } from "@/components/dashboard/edit-tabs";
 import { LocationsEditor } from "@/components/dashboard/locations-editor";
-import { WizardSteps } from "@/components/dashboard/wizard-steps";
 import { Checkbox, Field, NotConnected, TextArea, TextInput } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
@@ -15,12 +15,13 @@ import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
 import { saveClasses } from "../../actions";
 
-export const metadata: Metadata = { title: "Your profile: classes" };
+export const metadata: Metadata = { title: "Edit profile: classes" };
 
 export default function ClassesPage() {
   return (
     <div className="flex flex-col gap-5">
-      <DashboardHeader title="Your profile" />
+      <DashboardHeader title="Edit profile" />
+      <EditTabs current="classes" />
       <Suspense fallback={<Skeleton className="h-96 w-full" />}>
         <ClassesForm />
       </Suspense>
@@ -32,15 +33,14 @@ async function ClassesForm() {
   if (!isBackendConfigured) return <NotConnected />;
   const { db, user } = await requireSession("/dashboard/profile/classes");
   const tutor = await getOwnTutor(db, user.id);
-  if (!tutor) redirect("/dashboard/profile/basics");
+  if (!tutor) redirect("/dashboard/setup");
   const [districts, towns] = await Promise.all([getDistricts(), getTowns()]);
   const row = tutor.row;
 
   return (
     <>
-      <WizardSteps current="classes" hasProfile />
-      <Panel title="3. Classes and locations">
-        <ActionForm action={saveClasses} submitLabel="Save and continue">
+      <Panel title="Classes and locations">
+        <ActionForm action={saveClasses} submitLabel="Save">
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">Teaching medium</legend>
             <div className="flex flex-wrap gap-4">

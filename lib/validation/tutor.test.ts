@@ -6,6 +6,7 @@ import {
   normalizeSriLankaPhone,
   photoPathSchema,
   reportSchema,
+  setupSchema,
   subjectsSchema,
 } from "./tutor";
 
@@ -164,5 +165,27 @@ describe("faqsSchema", () => {
   it("allows at most six questions", () => {
     const faq = { question: "Do you give notes?", answer: "Yes, every week." };
     expect(faqsSchema.safeParse({ faqs: Array(7).fill(faq) }).success).toBe(false);
+  });
+});
+
+describe("setupSchema", () => {
+  const valid = {
+    displayName: "Nimal Perera",
+    phonePublic: "077 123 4567",
+    phoneIsWhatsapp: true,
+    pairs: [{ subjectId: 1, levelId: 4 }],
+    mediums: ["si"],
+    townId: 3,
+    online: false,
+  };
+
+  it("accepts the few fields a new tutor fills in", () => {
+    expect(setupSchema.parse(valid).phonePublic).toBe("0771234567");
+  });
+
+  it("needs a phone number, and a town or online classes", () => {
+    expect(setupSchema.safeParse({ ...valid, phonePublic: "" }).success).toBe(false);
+    expect(setupSchema.safeParse({ ...valid, townId: null }).success).toBe(false);
+    expect(setupSchema.safeParse({ ...valid, townId: null, online: true }).success).toBe(true);
   });
 });

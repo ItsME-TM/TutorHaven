@@ -11,6 +11,7 @@ import {
 import { buildMapPoints } from "./map-points";
 import { tutorsNear } from "./nearby";
 import { MEDIUM_SLUGS } from "@/lib/mediums";
+import { buildSearchIdeas } from "@/lib/search-ideas";
 import { loadTaxonomy, loadTutorRecords, type Taxonomy } from "./source";
 import { fetchLiveTutorRecords, fetchTaxonomy } from "./db-source";
 import { isDatabaseConfigured } from "@/lib/db/env";
@@ -216,6 +217,12 @@ export async function searchLiveTutors(query: string): Promise<Tutor[]> {
   return (await loadLiveTutors())
     .filter((tutor) => matchesSearch(tutor, tokens))
     .sort(compareForListing);
+}
+
+/** Suggestions for the search box (subjects, towns and pairs that have tutors). */
+export async function getSearchIdeas(): Promise<string[]> {
+  cacheTag(TAG_TUTORS);
+  return buildSearchIdeas(await loadLiveTutors());
 }
 
 // ---------- Counts for landing pages, home page and sitemap ----------

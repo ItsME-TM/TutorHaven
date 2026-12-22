@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LocateFixed, Plus, Trash2 } from "lucide-react";
+import { TownOptions } from "@/components/dashboard/town-options";
 import { Checkbox, Field, Select, TextInput } from "@/components/forms/fields";
 import { Button } from "@/components/ui/button";
 import type { District, Town } from "@/lib/data/types";
@@ -75,17 +76,7 @@ export function LocationsEditor({
                 onChange={(event) => update(key, { townId: Number(event.target.value) || null })}
               >
                 <option value="">Choose a town</option>
-                {districts.map((district) => (
-                  <optgroup key={district.id} label={district.nameEn}>
-                    {towns
-                      .filter((town) => town.districtId === district.id)
-                      .map((town) => (
-                        <option key={town.id} value={town.id}>
-                          {town.nameEn}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
+                <TownOptions districts={districts} towns={towns} />
               </Select>
             </Field>
             <Button

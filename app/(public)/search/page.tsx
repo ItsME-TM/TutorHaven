@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { Suspense } from "react";
 import { PageSkeleton } from "@/components/page-skeleton";
 import { SearchForm } from "@/components/search-form";
+import { SearchFallback } from "@/components/search-fallback";
 import { TutorList } from "@/components/tutor-list";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -18,7 +19,7 @@ import {
 } from "@/lib/data";
 import { subjectPath, subjectTownLevelPath, subjectTownPath, townPath } from "@/lib/routes";
 import { recordSearch } from "@/lib/search-demand";
-import { matchLandingTerms } from "@/lib/search-suggestions";
+import { type LandingMatch, matchLandingTerms } from "@/lib/search-suggestions";
 import { CHIP } from "@/lib/ui-classes";
 
 const MAX_QUERY_LENGTH = 100;
@@ -29,7 +30,9 @@ type Suggestion = { label: string; href: string };
  * Landing pages that fit the query, most specific first ("A/L Physics in Jaffna",
  * then "Physics in Jaffna", "Physics", "Jaffna"). Only pages that exist are offered.
  */
-async function landingSuggestions(query: string): Promise<Suggestion[]> {
+async function landingSuggestions(
+  query: string,
+): Promise<{ match: LandingMatch; suggestions: Suggestion[] }> {
   const [subjects, towns, levels, triples, pairs, subjectCounts, townCounts] = await Promise.all([
     getSubjects(),
     getTowns(),
@@ -39,7 +42,8 @@ async function landingSuggestions(query: string): Promise<Suggestion[]> {
     countLiveTutorsBySubject(),
     countLiveTutorsByTown(),
   ]);
-  const { subject, town, level } = matchLandingTerms(query, { subjects, towns, levels });
+  const match = matchLandingTerms(query, { subjects, towns, levels });
+  const { subject, town, level } = match;
   const suggestions: Suggestion[] = [];
 
   if (subject && town && level) {
@@ -69,7 +73,7 @@ async function landingSuggestions(query: string): Promise<Suggestion[]> {
   if (town && townCounts.some((item) => item.slug === town.slug)) {
     suggestions.push({ label: `All classes in ${town.nameEn}`, href: townPath(town.slug) });
   }
-  return suggestions;
+  return { match, suggestions };
 }
 
 // Search result pages must not be indexed (plan: /search is noindex, follow).
@@ -105,7 +109,7 @@ async function SearchResults({ searchParams }: Pick<PageProps<"/search">, "searc
     );
   }
 
-  const [tutors, suggestions] = await Promise.all([
+  const [tutors, { match, suggestions }] = await Promise.all([
     searchLiveTutors(query),
     landingSuggestions(query),
   ]);
@@ -132,10 +136,7 @@ async function SearchResults({ searchParams }: Pick<PageProps<"/search">, "searc
       <p className="text-sm text-muted-foreground" aria-live="polite">
         {tutors.length} {tutors.length === 1 ? "result" : "results"} for &ldquo;{query}&rdquo;
       </p>
-      <TutorList
-        tutors={tutors}
-        emptyMessage="No tutors match yet. Try fewer words, or just a subject or a town."
-      />
+      {tutors.length > 0 ? <TutorList tutors={tutors} /> : <SearchFallback match={match} />}
     </>
   );
 }

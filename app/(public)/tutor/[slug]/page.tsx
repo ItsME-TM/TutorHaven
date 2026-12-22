@@ -169,8 +169,12 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
             <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="font-medium">Fees</dt>
               <dd>{formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr) ?? "Contact the tutor"}</dd>
-              <dt className="font-medium">Class types</dt>
-              <dd>{formatList(tutor.classTypes.map((type) => CLASS_TYPE_LABELS[type]))}</dd>
+              {tutor.classTypes.length > 0 && (
+                <>
+                  <dt className="font-medium">Class types</dt>
+                  <dd>{formatList(tutor.classTypes.map((type) => CLASS_TYPE_LABELS[type]))}</dd>
+                </>
+              )}
               <dt className="font-medium">Medium</dt>
               <dd>{formatMediums(tutor.mediums)}</dd>
               {tutor.timetable && (
