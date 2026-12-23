@@ -141,6 +141,24 @@ export async function closeReport(form: FormData) {
   back(form, "/admin/reports");
 }
 
+/**
+ * Admin inbox: marks a parent's message as forwarded to the tutor (stored as
+ * "replied", which is also what the tutor's own inbox uses), or back to new.
+ */
+export async function setEnquiryForwarded(form: FormData) {
+  const session = await adminSession();
+  const id = uuid.parse(formString(form, "id"));
+  const forwarded = formString(form, "forwarded") === "1";
+  await attempt("setEnquiryForwarded", () =>
+    session.db.exec("update public.enquiries set status = $1 where id = $2", [
+      forwarded ? "replied" : "new",
+      id,
+    ]),
+  );
+  await audit(session, forwarded ? "enquiry_forwarded" : "enquiry_reopened", "enquiry", id);
+  back(form, "/admin/messages");
+}
+
 const slugField = z
   .string()
   .trim()

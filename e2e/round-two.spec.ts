@@ -39,6 +39,10 @@ test("a parent can send a message without client JavaScript", async ({ browser }
   await form.getByLabel("Message").fill("Is there space in the Saturday class?");
   await form.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Message sent");
+  await expect(page.getByRole("link", { name: /on WhatsApp$/ })).toHaveAttribute(
+    "href",
+    /^https:\/\/wa\.me\/94\d+\?text=/,
+  );
   await context.close();
 });
 
@@ -79,6 +83,7 @@ test("new dashboard and admin pages never crash without a session", async ({ pag
     "/dashboard/verification",
     "/admin/reviews",
     "/admin/verification",
+    "/admin/messages",
   ]) {
     const response = await page.goto(path);
     expect(response?.status()).toBeLessThan(500);

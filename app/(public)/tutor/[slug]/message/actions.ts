@@ -2,17 +2,21 @@
 
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { enquiryEmail, sendEmail } from "@/lib/email";
+import { enquiryEmail, forwardRequestEmail, sendEmail } from "@/lib/email";
+import { tutorCanReadInbox } from "@/lib/enquiry-forward";
 import { tutorMessagePath, tutorPath } from "@/lib/routes";
 import { checkPublicForm } from "@/lib/spam";
 import { serviceDb } from "@/lib/db";
+import { site } from "@/lib/site";
 import { isDatabaseConfigured } from "@/lib/db/env";
 import { enquirySchema, invalidFields } from "@/lib/validation/public-forms";
 import { formString } from "@/lib/validation/tutor";
 
 /**
  * Saves a parent's message to a live tutor and emails the tutor (when Resend
- * is set up). Honeypot, optional Turnstile and an hourly limit stop spam.
+ * is set up). A tutor with no account email can't read it, so the message
+ * also waits in the admin inbox (/admin/messages) to be forwarded on WhatsApp.
+ * Honeypot, optional Turnstile and an hourly limit stop spam.
  */
 export async function sendEnquiry(form: FormData) {
   const slug = formString(form, "slug");
@@ -81,10 +85,14 @@ export async function sendEnquiry(form: FormData) {
     redirect(`${formPath}?invalid=save`);
   }
 
-  const tutorEmail = tutor.email ?? "";
+  // A tutor without an account email (added by an admin) can't read the inbox,
+  // so the site's contact email gets it instead and an admin forwards it.
+  const canRead = tutorCanReadInbox(tutor.email);
   after(async () => {
-    const message = enquiryEmail({ tutorName: tutor.display_name, ...input });
-    await sendEmail(tutorEmail, message.subject, message.text, input.contactEmail || undefined);
+    const details = { tutorName: tutor.display_name, ...input };
+    const message = canRead ? enquiryEmail(details) : forwardRequestEmail(details);
+    const to = canRead ? (tutor.email ?? "") : site.contactEmail;
+    await sendEmail(to, message.subject, message.text, input.contactEmail || undefined);
   });
   redirect(thanks);
 }

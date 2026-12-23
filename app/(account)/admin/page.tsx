@@ -56,6 +56,7 @@ async function AdminOverview() {
     districts,
     pendingReviews,
     pendingVerifications,
+    messagesToForward,
   ] = await Promise.all([
     db.many<QueueRow>(
       `select ${QUEUE_COLUMNS} from public.tutors where status = 'pending' order by updated_at`,
@@ -78,6 +79,13 @@ async function AdminOverview() {
     count(
       db,
       "select count(*)::int as count from public.verification_requests where status = 'pending'",
+    ),
+    count(
+      db,
+      `select count(*)::int as count from public.enquiries e
+       join public.tutors t on t.id = e.tutor_id
+       left join public.profiles p on p.id = t.user_id
+       where e.status = 'new' and coalesce(p.email, '') = ''`,
     ),
   ]);
 
@@ -117,6 +125,13 @@ async function AdminOverview() {
         >
           <div className="text-2xl font-bold">{pendingVerifications}</div>
           <div className="text-sm text-muted-foreground">Documents to verify</div>
+        </Link>
+        <Link
+          href="/admin/messages"
+          className="rounded-xl border bg-card/85 p-3 hover:border-primary/50"
+        >
+          <div className="text-2xl font-bold">{messagesToForward}</div>
+          <div className="text-sm text-muted-foreground">Messages to forward</div>
         </Link>
         <div className="rounded-xl border bg-card/85 p-3">
           <div className="text-2xl font-bold">{newThisWeek}</div>
