@@ -131,7 +131,7 @@ Set these in `.env.local` locally and in **Vercel > Project > Settings > Environ
 2. Fill the 4 steps, upload a photo, then **Send for review** on the dashboard.
 3. Make your account an admin (SQL above), open `/admin`, and approve the profile.
 4. The profile appears at `/tutor/<your-link>`, on its subject and town pages, on the map and in the sitemap. Tapping Call or WhatsApp there shows up in the dashboard stats.
-5. On the profile, use **Send a message**: it appears in `/dashboard/enquiries` (and in the tutor's email when Resend is set up).
+5. On the profile, use **Send a message**: it appears in `/dashboard/enquiries` (and in the tutor's email when Resend is set up). A tutor with no account email (one an admin added) can't sign in, so their messages wait in `/admin/messages` for an admin to forward on WhatsApp, and the site's contact email gets a copy when Resend is set up.
 6. Use **Write a review**, then approve it in `/admin/reviews`: the stars appear on the profile and cards.
 7. In `/dashboard/verification`, upload a PDF or photo, then approve it in `/admin/verification`: the Verified badge appears.
 8. Use **Report this profile** three times to see it hidden automatically, then restore it from `/admin`.

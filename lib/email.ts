@@ -69,6 +69,20 @@ export function enquiryEmail(input: EnquiryEmailInput) {
   };
 }
 
+/**
+ * Sent to the site's contact email when the tutor has no account email to
+ * receive messages (a profile an admin added for them), so an admin can
+ * forward it on WhatsApp.
+ */
+export function forwardRequestEmail(input: EnquiryEmailInput) {
+  const contact = [input.contactPhone, input.contactEmail].filter(Boolean).join(" / ");
+  const level = input.studentLevel ? `Grade / exam: ${input.studentLevel}\n` : "";
+  return {
+    subject: `Forward to ${input.tutorName}: message from ${input.parentName}`,
+    text: `${input.parentName} sent ${input.tutorName} a message on ${site.name}, but ${input.tutorName} has no account email, so they will not see it unless you forward it.\n\n${input.message}\n\n${level}Reply to: ${contact}\n\nForward it on WhatsApp from ${site.url}/admin/messages\n\n${site.name}`,
+  };
+}
+
 export function verificationEmail(name: string, approved: boolean, note: string) {
   if (approved) {
     return {
