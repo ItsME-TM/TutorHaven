@@ -88,19 +88,14 @@ async function inTransaction<T>(
 ): Promise<T> {
   const client = await getPool().connect();
   try {
-    await client.query("begin");
-    if (role === "service") {
-      await client.query(
-        "select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true)",
-      );
-    } else {
-      // Role names are fixed strings above, never user input.
-      await client.query(`set local role ${role}`);
-      await client.query(
-        "select set_config('request.jwt.claim.role', $1, true), set_config('request.jwt.claim.sub', $2, true)",
-        [role, userId ?? ""],
-      );
-    }
+    // One message for all three, so opening a transaction takes one trip to the database, not three.
+    const jwtRole = role === "service" ? "service_role" : role;
+    // Role names are fixed strings, never user input. The user id is escaped.
+    const setRole = role === "service" ? "" : `set local role ${role};`;
+    const sub = client.escapeLiteral(role === "service" ? "" : (userId ?? ""));
+    await client.query(
+      `begin; ${setRole} select set_config('request.jwt.claim.role', '${jwtRole}', true), set_config('request.jwt.claim.sub', ${sub}, true)`,
+    );
     const result = await work(queryable(client));
     await client.query("commit");
     return result;

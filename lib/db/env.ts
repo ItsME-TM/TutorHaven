@@ -6,7 +6,16 @@
  * Sign-in also needs NEON_AUTH_BASE_URL and NEON_AUTH_COOKIE_SECRET (at least
  * 32 characters); see lib/auth/neon.ts.
  */
-export const databaseUrl = process.env.DATABASE_URL ?? "";
+/**
+ * Neon's connection string says sslmode=require. pg checks the server's certificate for it today,
+ * but says a later version won't, and logs a warning. Asking for verify-full keeps the check.
+ */
+export function withVerifiedSsl(url: string): string {
+  if (/[?&]uselibpqcompat=true\b/.test(url)) return url;
+  return url.replace(/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/, "$1verify-full");
+}
+
+export const databaseUrl = withVerifiedSsl(process.env.DATABASE_URL ?? "");
 
 export const isDatabaseConfigured = databaseUrl !== "";
 
