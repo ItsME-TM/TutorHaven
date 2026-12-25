@@ -18,7 +18,11 @@ const args = new Set(process.argv.slice(2));
 const seed = args.has("--seed");
 const dryRun = args.has("--dry-run");
 
-const connectionString = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+// verify-full keeps checking the server's certificate (see withVerifiedSsl in lib/db/env.ts).
+const connectionString = (process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL)?.replace(
+  /([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/,
+  "$1verify-full",
+);
 if (!connectionString) {
   console.error("Set DATABASE_URL (or DATABASE_URL_UNPOOLED) first. See README: Neon setup.");
   process.exit(1);
