@@ -45,14 +45,14 @@ function ContactLinks({ tutor, className }: { tutor: Tutor; className?: string }
 }
 
 /**
- * Call / WhatsApp buttons. On phones a copy also sticks to the bottom of the
- * screen so contacting the tutor is always one tap away. No client JavaScript:
+ * Call / WhatsApp buttons: under the tutor's name on wider screens. On phones
+ * they stay at the bottom of the screen instead, always one tap away. No client JavaScript:
  * taps are counted with the <a ping> attribute (lib/tracking.ts).
  */
 export function ContactButtons({ tutor }: { tutor: Tutor }) {
   return (
     <>
-      <ContactLinks tutor={tutor} className="mt-2" />
+      <ContactLinks tutor={tutor} className="mt-2 max-md:hidden" />
       <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/95 p-3 backdrop-blur md:hidden">
         <ContactLinks tutor={tutor} />
       </div>

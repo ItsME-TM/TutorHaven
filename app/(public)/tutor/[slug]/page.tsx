@@ -10,7 +10,7 @@ import { NativeNames } from "@/components/native-names";
 import { TutorAvatar } from "@/components/tutor-avatar";
 import { TutorList } from "@/components/tutor-list";
 import { getLiveTutorBySlug, getLiveTutorSlugs, getRelatedTutors } from "@/lib/data";
-import type { Tutor } from "@/lib/data/types";
+import type { Subject, Tutor } from "@/lib/data/types";
 import { Mail, PenLine, QrCode, Share2 } from "lucide-react";
 import { ReviewList } from "@/components/review-list";
 import { StarRating } from "@/components/star-rating";
@@ -47,6 +47,7 @@ import {
   tutorSummary,
 } from "@/lib/seo/tutor-content";
 import { site } from "@/lib/site";
+import { GLASS_CARD } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 
 const RELATED_TUTOR_COUNT = 6;
@@ -132,22 +133,24 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
           </p>
         )}
         <p className={HEADER_DETAIL + " md:text-lg"}>{tutor.headline}</p>
-        <p className={HEADER_DETAIL + " text-muted-foreground"}>{tutorSummary(tutor)}</p>
         <div className={HEADER_DETAIL + " flex flex-col gap-2"}>
           <ContactButtons tutor={tutor} />
           <Link
             href={tutorMessagePath(tutor.slug)}
             rel="nofollow"
-            className={cn(buttonVariants({ variant: "outline" }), "h-10 w-full gap-1.5 sm:w-fit")}
+            className="flex w-fit items-center gap-1.5 py-1 text-sm text-primary hover:underline"
           >
-            <Mail aria-hidden />
+            <Mail className="size-4" aria-hidden />
             Send a message
           </Link>
         </div>
       </header>
 
-      {/* Desktop: long reading on the left, quick facts in a side column that stays in view. */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      {/* Phones: key facts first, then the reading. Desktop: facts in a side column that stays in view. */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <aside className="lg:sticky lg:top-20 lg:order-last">
+          <KeyFacts tutor={tutor} />
+        </aside>
         <div className="flex flex-col gap-6">
           <Section title={`About ${tutor.displayName}`}>
             <p className="leading-relaxed whitespace-pre-line">{tutor.bio}</p>
@@ -157,38 +160,11 @@ export default async function TutorPage({ params }: PageProps<"/tutor/[slug]">) 
                 {tutor.qualifications}
               </p>
             )}
-          </Section>
-          <Section title="Subjects and grades">
-            <SubjectsTable tutor={tutor} />
+            <p className="text-sm text-muted-foreground">{tutorSummary(tutor)}</p>
           </Section>
           <ReviewsSection tutor={tutor} />
           <FaqSection faqs={tutorFaqs(tutor)} />
         </div>
-        <aside className="flex flex-col gap-6 lg:sticky lg:top-20">
-          <Section title="Fees and timetable">
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
-              <dt className="font-medium">Fees</dt>
-              <dd>{formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr) ?? "Contact the tutor"}</dd>
-              {tutor.classTypes.length > 0 && (
-                <>
-                  <dt className="font-medium">Class types</dt>
-                  <dd>{formatList(tutor.classTypes.map((type) => CLASS_TYPE_LABELS[type]))}</dd>
-                </>
-              )}
-              <dt className="font-medium">Medium</dt>
-              <dd>{formatMediums(tutor.mediums)}</dd>
-              {tutor.timetable && (
-                <>
-                  <dt className="font-medium">Timetable</dt>
-                  <dd className="whitespace-pre-line">{tutor.timetable}</dd>
-                </>
-              )}
-            </dl>
-          </Section>
-          <Section title="Class locations">
-            <LocationsList tutor={tutor} />
-          </Section>
-        </aside>
       </div>
 
       {relatedTutors.length > 0 && subject && firstLocation && (
@@ -295,35 +271,59 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function SubjectsTable({ tutor }: { tutor: Tutor }) {
+/** What a parent checks first, in one box: subjects, place, medium, fee and times. */
+function KeyFacts({ tutor }: { tutor: Tutor }) {
+  const levelsBySubject = new Map<number, { subject: Subject; levels: string[] }>();
+  for (const { subject, level } of tutor.subjects) {
+    const entry = levelsBySubject.get(subject.id) ?? { subject, levels: [] };
+    entry.levels.push(level.nameEn);
+    levelsBySubject.set(subject.id, entry);
+  }
+
   return (
-    <div className="overflow-x-auto rounded-xl border">
-      <table className="w-full text-left text-sm">
-        <thead className="bg-muted/50">
-          <tr>
-            <th scope="col" className="px-4 py-2 font-medium">
-              Subject
-            </th>
-            <th scope="col" className="px-4 py-2 font-medium">
-              Grade / exam
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {tutor.subjects.map((item) => (
-            <tr key={`${item.subject.id}-${item.level.id}`}>
-              <td className="px-4 py-2">
-                <Link href={subjectPath(item.subject.slug)} className="hover:underline">
-                  {item.subject.nameEn}
-                </Link>
-                <NativeNames item={item.subject} className="block text-xs text-muted-foreground" />
-              </td>
-              <td className="px-4 py-2">{item.level.nameEn}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section aria-label="Key facts" className={cn(GLASS_CARD, "p-4")}>
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
+        <Fact label="Subjects">
+          <ul className="flex flex-col gap-2">
+            {Array.from(levelsBySubject.values(), ({ subject, levels }) => (
+              <li key={subject.id}>
+                <Link href={subjectPath(subject.slug)} className="font-medium hover:underline">
+                  {subject.nameEn}
+                </Link>{" "}
+                ({formatList(levels)})
+                <NativeNames item={subject} className="block text-xs text-muted-foreground" />
+              </li>
+            ))}
+          </ul>
+        </Fact>
+        <Fact label="Where">
+          <LocationsList tutor={tutor} />
+        </Fact>
+        <Fact label="Medium">{formatMediums(tutor.mediums)}</Fact>
+        <Fact label="Fees">
+          {formatFeeRange(tutor.feeMinLkr, tutor.feeMaxLkr) ?? "Contact the tutor"}
+        </Fact>
+        {tutor.classTypes.length > 0 && (
+          <Fact label="Class types">
+            {formatList(tutor.classTypes.map((type) => CLASS_TYPE_LABELS[type]))}
+          </Fact>
+        )}
+        {tutor.timetable && (
+          <Fact label="Timetable">
+            <span className="whitespace-pre-line">{tutor.timetable}</span>
+          </Fact>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>{children}</dd>
+    </>
   );
 }
 
@@ -331,11 +331,11 @@ function LocationsList({ tutor }: { tutor: Tutor }) {
   return (
     <ul className="flex flex-col gap-2">
       {tutor.locations.map((item) => (
-        <li key={item.town.id} className="rounded-xl border px-3 py-2 text-sm">
+        <li key={item.town.id}>
           <Link href={townPath(item.town.slug)} className="font-medium hover:underline">
             {item.town.nameEn}
           </Link>
-          <NativeNames item={item.town} className="ml-2 text-muted-foreground" />
+          <NativeNames item={item.town} className="block text-xs text-muted-foreground" />
           <span className="block text-muted-foreground">
             {item.district.nameEn} District
             {item.venueName && ` · ${item.venueName}`}
@@ -345,7 +345,7 @@ function LocationsList({ tutor }: { tutor: Tutor }) {
         </li>
       ))}
       {tutor.classTypes.includes("online") && (
-        <li className="rounded-xl border px-3 py-2 text-sm">
+        <li>
           <span className="font-medium">Online</span>
           <span className="block text-muted-foreground">
             Live classes for students anywhere in Sri Lanka

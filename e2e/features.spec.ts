@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("filters on a landing page narrow the list and can be cleared", async ({ page }) => {
   await page.goto("/combined-maths-tuition");
+  await page.getByText("Filter and sort").click();
   const filterForm = page.getByRole("form", { name: "Filter tutors" });
   await filterForm.getByLabel("Medium").selectOption("ta");
   await filterForm.getByRole("button", { name: "Apply" }).click();

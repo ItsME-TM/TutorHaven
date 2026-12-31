@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Map as MapIcon, Wifi } from "lucide-react";
+import { ArrowRight, Map as MapIcon, MapPin, Wifi } from "lucide-react";
 import { DistrictMap } from "@/components/district-map";
 import { JsonLd } from "@/components/json-ld";
 import { SearchForm } from "@/components/search-form";
@@ -17,15 +17,13 @@ import {
   listLiveTutors,
   listOnlineTutors,
 } from "@/lib/data";
-import { GUIDES } from "@/lib/guides";
 import {
-  districtPath,
   examPath,
-  guidePath,
   GUIDES_PATH,
   MAP_PATH,
   ONLINE_PATH,
   subjectPath,
+  SUBJECTS_PATH,
   TOWNS_PATH,
 } from "@/lib/routes";
 import { websiteSchema } from "@/lib/seo/json-ld";
@@ -33,8 +31,10 @@ import { site } from "@/lib/site";
 import { CHIP, GLASS_CARD, REVEAL, revealDelay } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 
-const NEWEST_TUTOR_COUNT = 6;
-const HOME_GUIDE_COUNT = 3;
+const NEWEST_TUTOR_COUNT = 3;
+const POPULAR_SUBJECT_COUNT = 6;
+/** Below this the number of tutors puts parents off instead of reassuring them. */
+const MIN_TUTORS_TO_SHOW_COUNT = 20;
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -74,14 +74,11 @@ export default async function HomePage() {
     .sort(
       (first, second) =>
         (subjectCountBySlug.get(second.slug) ?? 0) - (subjectCountBySlug.get(first.slug) ?? 0),
-    );
-  // Busiest districts first, so the most useful links come first.
-  const districtsWithTutors = districts
-    .filter((district) => districtCountBySlug.has(district.slug))
-    .sort(
-      (first, second) =>
-        (districtCountBySlug.get(second.slug) ?? 0) - (districtCountBySlug.get(first.slug) ?? 0),
-    );
+    )
+    .slice(0, POPULAR_SUBJECT_COUNT);
+  const districtCount = districts.filter((district) =>
+    districtCountBySlug.has(district.slug),
+  ).length;
 
   return (
     <>
@@ -92,11 +89,13 @@ export default async function HomePage() {
         className="grid scroll-mt-20 items-start gap-6 md:grid-cols-[1fr_260px] md:gap-10 md:pt-4"
       >
         <div className="flex min-w-0 flex-col gap-4">
-          <span
-            className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm text-primary ${REVEAL}`}
-          >
-            {allTutors.length} tutors · {districtsWithTutors.length} districts · online classes
-          </span>
+          {allTutors.length >= MIN_TUTORS_TO_SHOW_COUNT && (
+            <span
+              className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm text-primary ${REVEAL}`}
+            >
+              {allTutors.length} tutors · {districtCount} districts · online classes
+            </span>
+          )}
           <h1
             className={`max-w-3xl text-3xl font-bold tracking-tight text-balance md:text-5xl ${REVEAL}`}
             style={revealDelay(1)}
@@ -117,19 +116,6 @@ export default async function HomePage() {
           <div className={REVEAL} style={revealDelay(3)}>
             <SearchForm className="max-w-xl" />
           </div>
-          <div className={`flex flex-wrap gap-3 ${REVEAL}`} style={revealDelay(4)}>
-            <Link href={MAP_PATH} className={cn(buttonVariants({ variant: "outline" }), "gap-2")}>
-              <MapIcon aria-hidden />
-              Open the tutor map
-            </Link>
-            <Link
-              href={ONLINE_PATH}
-              className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
-            >
-              <Wifi aria-hidden />
-              {onlineTutors.length} online tutors
-            </Link>
-          </div>
           <section id="subjects" className="flex scroll-mt-20 flex-col gap-2 pt-2">
             <h2 className="text-lg font-semibold">Popular subjects</h2>
             <ul className="flex flex-wrap gap-2">
@@ -143,6 +129,11 @@ export default async function HomePage() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <Link href={SUBJECTS_PATH} className={CHIP}>
+                  All subjects
+                </Link>
+              </li>
             </ul>
           </section>
 
@@ -163,27 +154,32 @@ export default async function HomePage() {
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-semibold">Tutors by district</h2>
-            <ul className="flex flex-wrap gap-2">
-              {districtsWithTutors.map((district, index) => (
-                <li key={district.id} className={REVEAL} style={revealDelay(index)}>
-                  <Link href={districtPath(district.slug)} className={CHIP}>
-                    {district.nameEn}
-                    <span className="text-muted-foreground">
-                      {districtCountBySlug.get(district.slug)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-              <li>
-                <Link href={TOWNS_PATH} className={CHIP}>
-                  All towns
+            <h2 className="text-lg font-semibold">Near you or online</h2>
+            <div className="flex flex-wrap gap-2">
+              <Link href={TOWNS_PATH} className={cn(buttonVariants({ size: "lg" }), "h-11 px-4")}>
+                <MapPin aria-hidden />
+                Choose your town
+              </Link>
+              <Link
+                href={MAP_PATH}
+                className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-4")}
+              >
+                <MapIcon aria-hidden />
+                Tutor map
+              </Link>
+              {onlineTutors.length > 0 && (
+                <Link
+                  href={ONLINE_PATH}
+                  className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-4")}
+                >
+                  <Wifi aria-hidden />
+                  Online tutors
                 </Link>
-              </li>
-            </ul>
+              )}
+            </div>
           </section>
         </div>
-        {/* The district map sits beside the hero on desktop; phones use the district links instead. */}
+        {/* The district map sits beside the hero on desktop; phones use "Choose your town". */}
         <DistrictMap
           districts={districts}
           countBySlug={districtCountBySlug}
@@ -194,32 +190,9 @@ export default async function HomePage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-semibold">Newest tutors</h2>
         <TutorList tutors={newestTutors} />
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-xl font-semibold">Guides for parents</h2>
-          <Link href={GUIDES_PATH} className="text-sm text-primary hover:underline">
-            All guides
-          </Link>
-        </div>
-        <ul className="grid gap-3 md:grid-cols-3">
-          {GUIDES.slice(0, HOME_GUIDE_COUNT).map((guide) => (
-            <li key={guide.slug}>
-              <Link
-                href={guidePath(guide.slug)}
-                className={cn(
-                  "flex h-full flex-col gap-1 p-4",
-                  GLASS_CARD,
-                  "hover:border-primary/40",
-                )}
-              >
-                <span className="font-medium text-balance">{guide.title}</span>
-                <span className="text-sm text-muted-foreground">{guide.description}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Link href={GUIDES_PATH} className="w-fit text-sm text-primary hover:underline">
+          Guides for parents: how to choose a class
+        </Link>
       </section>
 
       <section

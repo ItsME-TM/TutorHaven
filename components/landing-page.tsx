@@ -13,7 +13,7 @@ import type { Level, Tutor } from "@/lib/data/types";
 import { feeStats } from "@/lib/seo/fees";
 import { type BreadcrumbItem, collectionPageSchema } from "@/lib/seo/json-ld";
 import { feeSentence, landingDataLine, landingFaqs, landingIntro } from "@/lib/seo/landing-content";
-import { CHIP, REVEAL, revealDelay } from "@/lib/ui-classes";
+import { CHIP, REVEAL } from "@/lib/ui-classes";
 
 export type LinkItem = { label: string; href: string; note?: string };
 
@@ -56,19 +56,11 @@ export function LandingPage(props: LandingPageProps) {
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight text-balance md:text-3xl">{heading}</h1>
         {subheading && <p className="text-muted-foreground">{subheading}</p>}
-        <p className={`max-w-3xl leading-relaxed ${REVEAL}`}>{intro}</p>
         <p
           className={`w-fit rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-primary ${REVEAL}`}
-          style={revealDelay(1)}
         >
           {landingDataLine(tutors)}
         </p>
-        {fees && (
-          <p className={`text-sm text-muted-foreground ${REVEAL}`} style={revealDelay(2)}>
-            <span className="font-medium text-foreground">Typical fee: </span>
-            {feeSentence(fees)}
-          </p>
-        )}
       </header>
 
       {filters ? (
@@ -91,6 +83,20 @@ export function LandingPage(props: LandingPageProps) {
           <TutorList tutors={nearby.tutors} />
         </section>
       )}
+
+      {/* Below the tutors, so parents see people first; Google still reads it. */}
+      <section className="flex max-w-3xl flex-col gap-2">
+        <h2 className="text-xl font-semibold">
+          About {topic} classes in {place}
+        </h2>
+        <p className="leading-relaxed">{intro}</p>
+        {fees && (
+          <p className="text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">Typical fee: </span>
+            {feeSentence(fees)}
+          </p>
+        )}
+      </section>
 
       {children ? (
         // A mini map sits beside the links and FAQ instead of alone in a wide row.
