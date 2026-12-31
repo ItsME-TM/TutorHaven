@@ -118,9 +118,13 @@ async function SearchResults({ searchParams }: Pick<PageProps<"/search">, "searc
   return (
     <>
       <SearchForm defaultQuery={query} className="max-w-xl" />
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        {tutors.length} {tutors.length === 1 ? "result" : "results"} for &ldquo;{query}&rdquo;
+      </p>
+      {tutors.length > 0 ? <TutorList tutors={tutors} /> : <SearchFallback match={match} />}
       {suggestions.length > 0 && (
         <nav aria-label="Matching pages" className="flex flex-col gap-2">
-          <p className="text-sm text-muted-foreground">Browse pages for this search:</p>
+          <p className="text-sm text-muted-foreground">More pages for this search:</p>
           <ul className="flex flex-wrap gap-2">
             {suggestions.map((suggestion) => (
               <li key={suggestion.href}>
@@ -133,10 +137,6 @@ async function SearchResults({ searchParams }: Pick<PageProps<"/search">, "searc
           </ul>
         </nav>
       )}
-      <p className="text-sm text-muted-foreground" aria-live="polite">
-        {tutors.length} {tutors.length === 1 ? "result" : "results"} for &ldquo;{query}&rdquo;
-      </p>
-      {tutors.length > 0 ? <TutorList tutors={tutors} /> : <SearchFallback match={match} />}
     </>
   );
 }

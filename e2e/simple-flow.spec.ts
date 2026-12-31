@@ -62,3 +62,22 @@ test("old edit profile addresses still lead to the new pages", async ({ request 
   expect(response.status()).toBe(307);
   expect(response.headers().location).toBe("/dashboard/profile/about");
 });
+
+test("a tutor is on the first screen of a subject page and of the search results", async ({
+  page,
+}) => {
+  for (const path of ["/maths-tuition", "/search?q=maths+kandy"]) {
+    await page.goto(path);
+    await expect(page.locator("main article").first()).toBeInViewport({ ratio: 0.9 });
+  }
+});
+
+test("a tutor profile shows the key facts in one box, with one Call button", async ({ page }) => {
+  await page.goto("/tutor/nimal-perera-combined-maths-kandy");
+  const facts = page.getByRole("region", { name: "Key facts" });
+  for (const label of ["Subjects", "Where", "Medium", "Fees"]) {
+    await expect(facts.getByRole("term").filter({ hasText: label })).toBeVisible();
+  }
+  // Related tutors further down have their own Call buttons with their names.
+  await expect(page.getByRole("link", { name: /^Call 0/ })).toHaveCount(1);
+});

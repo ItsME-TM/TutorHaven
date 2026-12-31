@@ -81,85 +81,86 @@ type FilterFormProps = {
 
 function FilterForm({ basePath, levels, classTypes, filters }: FilterFormProps) {
   return (
-    <form
-      action={basePath}
-      method="get"
-      aria-label="Filter tutors"
-      className={cn("flex flex-wrap items-end gap-3 p-3", GLASS_CARD)}
-    >
-      <SlidersHorizontal className="mb-2 size-4 text-primary" aria-hidden />
-      {levels.length > 1 && (
+    // One button until it is opened; a native <details>, so no client JavaScript.
+    <details className={cn("group w-fit max-w-full open:w-full", GLASS_CARD)}>
+      <summary className="flex h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <SlidersHorizontal className="size-4 text-primary" aria-hidden />
+        Filter and sort
+      </summary>
+      <form
+        action={basePath}
+        method="get"
+        aria-label="Filter tutors"
+        className="flex flex-wrap items-end gap-3 px-4 pb-4"
+      >
+        {levels.length > 1 && (
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Grade / exam
+            <select name="level" defaultValue={filters.levelSlug ?? ""} className={SELECT_CLASSES}>
+              <option value="">Any</option>
+              {levels.map((level) => (
+                <option key={level.id} value={level.slug}>
+                  {level.nameEn}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Grade / exam
-          <select name="level" defaultValue={filters.levelSlug ?? ""} className={SELECT_CLASSES}>
+          Medium
+          <select name="medium" defaultValue={filters.medium ?? ""} className={SELECT_CLASSES}>
             <option value="">Any</option>
-            {levels.map((level) => (
-              <option key={level.id} value={level.slug}>
-                {level.nameEn}
+            {Object.entries(MEDIUM_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
         </label>
-      )}
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        Medium
-        <select name="medium" defaultValue={filters.medium ?? ""} className={SELECT_CLASSES}>
-          <option value="">Any</option>
-          {Object.entries(MEDIUM_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {classTypes.length > 1 && (
+        {classTypes.length > 1 && (
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Class type
+            <select name="type" defaultValue={filters.classType ?? ""} className={SELECT_CLASSES}>
+              <option value="">Any</option>
+              {classTypes.map((type) => (
+                <option key={type} value={type}>
+                  {CLASS_TYPE_LABELS[type]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Class type
-          <select name="type" defaultValue={filters.classType ?? ""} className={SELECT_CLASSES}>
-            <option value="">Any</option>
-            {classTypes.map((type) => (
-              <option key={type} value={type}>
-                {CLASS_TYPE_LABELS[type]}
+          Sort by
+          <select name="sort" defaultValue={filters.sort} className={SELECT_CLASSES}>
+            {SORT_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {SORT_LABELS[option]}
               </option>
             ))}
           </select>
         </label>
-      )}
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        Sort by
-        <select name="sort" defaultValue={filters.sort} className={SELECT_CLASSES}>
-          {SORT_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {SORT_LABELS[option]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button type="submit" className={cn(buttonVariants({ size: "lg" }), "h-9")}>
-        Apply
-      </button>
-      {hasActiveFilters(filters) && (
-        <Link
-          href={basePath}
-          className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "h-9")}
-        >
-          <X aria-hidden />
-          Clear
-        </Link>
-      )}
-    </form>
+        <button type="submit" className={cn(buttonVariants({ size: "lg" }), "h-9")}>
+          Apply
+        </button>
+        {hasActiveFilters(filters) && (
+          <Link
+            href={basePath}
+            className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "h-9")}
+          >
+            <X aria-hidden />
+            Clear
+          </Link>
+        )}
+      </form>
+    </details>
   );
 }
 
 export function FilteredListingSkeleton() {
   return (
     <div className="flex flex-col gap-4">
-      <div className={cn("flex flex-wrap items-end gap-3 p-3", GLASS_CARD)}>
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-9 w-20" />
-        <Skeleton className="h-9 w-16" />
-      </div>
+      <Skeleton className="h-11 w-40 rounded-xl" />
       <TutorListSkeleton />
     </div>
   );
