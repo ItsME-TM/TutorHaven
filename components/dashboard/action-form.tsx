@@ -31,6 +31,8 @@ export function ActionForm({ action, submitLabel, children, className, variant }
 
   return (
     <form action={formAction} onSubmit={onSubmit} className={cn("flex flex-col gap-4", className)}>
+      {children}
+      {/* Next to the button, so it is on screen after a tap on a phone. */}
       {state.errors && state.errors.length > 0 && (
         <FormMessage>
           {state.errors.length === 1 ? (
@@ -45,7 +47,6 @@ export function ActionForm({ action, submitLabel, children, className, variant }
         </FormMessage>
       )}
       {state.message && <FormMessage tone="success">{state.message}</FormMessage>}
-      {children}
       <Button
         type="submit"
         size="lg"

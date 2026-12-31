@@ -25,9 +25,10 @@ import {
 } from "@/lib/validation/public-forms";
 import { getOwnTutor, type OwnTutor, refreshPublicPages, tutorProgress } from "@/lib/tutor-account";
 import {
-  basicsSchema,
+  aboutSchema,
   bioSchema,
   classesSchema,
+  contactSchema,
   faqsSchema,
   formString,
   formStrings,
@@ -200,20 +201,16 @@ export async function createProfile(_state: ActionState, form: FormData): Promis
   redirect("/dashboard?created=1");
 }
 
-// ---------- Edit profile: basics ----------
+// ---------- Edit profile: about you ----------
 
-export async function saveBasics(_state: ActionState, form: FormData): Promise<ActionState> {
+export async function saveAbout(_state: ActionState, form: FormData): Promise<ActionState> {
   const { db, tutor } = await ownTutorOrRedirect();
-  const parsed = basicsSchema.safeParse({
+  const parsed = aboutSchema.safeParse({
     displayName: formString(form, "displayName"),
     headline: formString(form, "headline"),
     slug: formString(form, "slug"),
     yearsExperience: formString(form, "yearsExperience"),
     qualifications: formString(form, "qualifications"),
-    phonePublic: formString(form, "phonePublic"),
-    whatsapp: formString(form, "whatsapp"),
-    facebookUrl: formString(form, "facebookUrl"),
-    youtubeUrl: formString(form, "youtubeUrl"),
   });
   if (!parsed.success) {
     return { errors: issueMessages(parsed.error) };
@@ -221,21 +218,16 @@ export async function saveBasics(_state: ActionState, form: FormData): Promise<A
   const input = parsed.data;
   // The URL is fixed once published (also enforced by a database trigger).
   const slug = tutor.row.published_at ? tutor.row.slug : input.slug;
-  const result = await attempt("saveBasics", () =>
+  const result = await attempt("saveAbout", () =>
     db.exec(
       `update public.tutors set display_name = $1, headline = $2, years_experience = $3,
-         qualifications = $4, phone_public = $5, whatsapp = $6, facebook_url = $7,
-         youtube_url = $8, slug = $9
-       where id = $10`,
+         qualifications = $4, slug = $5
+       where id = $6`,
       [
         input.displayName,
         input.headline,
         input.yearsExperience,
         input.qualifications,
-        input.phonePublic,
-        input.whatsapp,
-        input.facebookUrl,
-        input.youtubeUrl,
         slug,
         tutor.row.id,
       ],
@@ -246,6 +238,34 @@ export async function saveBasics(_state: ActionState, form: FormData): Promise<A
     return { errors: ["That profile link is already taken. Try adding your town or subject."] };
   }
   if (result !== true) {
+    return { errors: ["Could not save. Please try again."] };
+  }
+  return savedInPlace(tutor);
+}
+
+// ---------- Edit profile: contact and links ----------
+
+export async function saveContact(_state: ActionState, form: FormData): Promise<ActionState> {
+  const { db, tutor } = await ownTutorOrRedirect();
+  const parsed = contactSchema.safeParse({
+    phonePublic: formString(form, "phonePublic"),
+    whatsapp: formString(form, "whatsapp"),
+    facebookUrl: formString(form, "facebookUrl"),
+    youtubeUrl: formString(form, "youtubeUrl"),
+  });
+  if (!parsed.success) {
+    return { errors: issueMessages(parsed.error) };
+  }
+  const input = parsed.data;
+  const saved = await attempt("saveContact", () =>
+    db.exec(
+      `update public.tutors set phone_public = $1, whatsapp = $2, facebook_url = $3,
+         youtube_url = $4
+       where id = $5`,
+      [input.phonePublic, input.whatsapp, input.facebookUrl, input.youtubeUrl, tutor.row.id],
+    ),
+  );
+  if (saved !== true) {
     return { errors: ["Could not save. Please try again."] };
   }
   return savedInPlace(tutor);
@@ -369,10 +389,7 @@ export async function saveBio(_state: ActionState, form: FormData): Promise<Acti
   if (saved !== true) {
     return { errors: ["Could not save your bio. Please try again."] };
   }
-  // The bio is usually the last thing missing, so drafts go straight to "Send for review".
-  if (["draft", "rejected"].includes(tutor.row.status)) {
-    redirect("/dashboard?saved=1");
-  }
+  // On the dashboard this also moves a draft on to its next step.
   return savedInPlace(tutor);
 }
 

@@ -39,3 +39,26 @@ test("the one-page setup never crashes without a session", async ({ page }) => {
   expect(response?.status()).toBeLessThan(500);
   await expect(page.locator("meta[name=robots]")).toHaveAttribute("content", /noindex/);
 });
+
+test("tutors can reach sign-up from the header on every screen size", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("banner").getByRole("link", { name: "For tutors" }).click();
+  await expect(page).toHaveURL(/\/join$/);
+  await expect(page.getByRole("heading", { level: 1, name: /Get more students/ })).toBeVisible();
+});
+
+test("the phone menu opens, goes to a page and closes", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Wider screens show these links in the header");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu" }).click();
+  const menu = page.getByRole("navigation", { name: "More pages" });
+  await menu.getByRole("link", { name: "Map" }).click();
+  await expect(page).toHaveURL(/\/map$/);
+  await expect(menu).toBeHidden();
+});
+
+test("old edit profile addresses still lead to the new pages", async ({ request }) => {
+  const response = await request.get("/dashboard/profile/photo", { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers().location).toBe("/dashboard/profile/about");
+});

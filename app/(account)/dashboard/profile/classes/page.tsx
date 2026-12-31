@@ -5,15 +5,16 @@ import { ActionForm } from "@/components/dashboard/action-form";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
 import { EditTabs } from "@/components/dashboard/edit-tabs";
 import { LocationsEditor } from "@/components/dashboard/locations-editor";
+import { SubjectsEditor } from "@/components/dashboard/subjects-editor";
 import { Checkbox, Field, NotConnected, TextArea, TextInput } from "@/components/forms/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
-import { getDistricts, getTowns } from "@/lib/data";
+import { getDistricts, getLevels, getSubjects, getTowns } from "@/lib/data";
 import { CLASS_TYPES, MEDIUMS } from "@/lib/data/types";
 import { CLASS_TYPE_LABELS, MEDIUM_LABELS } from "@/lib/format";
 import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor } from "@/lib/tutor-account";
-import { saveClasses } from "../../actions";
+import { saveClasses, saveSubjects } from "../../actions";
 
 export const metadata: Metadata = { title: "Edit profile: classes" };
 
@@ -34,13 +35,37 @@ async function ClassesForm() {
   const { db, user } = await requireSession("/dashboard/profile/classes");
   const tutor = await getOwnTutor(db, user.id);
   if (!tutor) redirect("/dashboard/setup");
-  const [districts, towns] = await Promise.all([getDistricts(), getTowns()]);
+  const [districts, towns, subjects, levels] = await Promise.all([
+    getDistricts(),
+    getTowns(),
+    getSubjects(),
+    getLevels(),
+  ]);
   const row = tutor.row;
+
+  const bySubject = new Map<number, number[]>();
+  for (const item of tutor.subjects) {
+    bySubject.set(item.subject_id, [...(bySubject.get(item.subject_id) ?? []), item.level_id]);
+  }
+  const initial = Array.from(bySubject, ([subjectId, levelIds]) => ({ subjectId, levelIds }));
 
   return (
     <>
-      <Panel title="Classes and locations">
-        <ActionForm action={saveClasses} submitLabel="Save">
+      <Panel title="Subjects and grades">
+        <p className="text-sm text-muted-foreground">
+          Pick each subject you teach and tick the grades or exams. Each one gets you onto its own
+          Google landing page, like “Maths tuition in Kandy”.
+        </p>
+        <ActionForm action={saveSubjects} submitLabel="Save subjects">
+          <SubjectsEditor
+            subjects={[...subjects].sort((a, b) => a.nameEn.localeCompare(b.nameEn))}
+            levels={levels}
+            initial={initial}
+          />
+        </ActionForm>
+      </Panel>
+      <Panel title="Classes, fees and towns">
+        <ActionForm action={saveClasses} submitLabel="Save classes">
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">Teaching medium</legend>
             <div className="flex flex-wrap gap-4">

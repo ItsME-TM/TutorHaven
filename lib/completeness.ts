@@ -1,3 +1,5 @@
+import { BIO_GOAL } from "@/lib/bio";
+
 /**
  * Profile completeness score with tips for the dashboard. The weights match
  * public.tutor_completeness() in db/migrations, which stores the score
@@ -29,7 +31,7 @@ const CHECKS: Check[] = [
   {
     points: 20,
     tip: "Write a bio of at least 300 characters. Profiles with a real bio rank better on Google.",
-    earned: (input) => (input.bio.length >= 300 ? 20 : input.bio.length >= 100 ? 10 : 0),
+    earned: (input) => (input.bio.length >= BIO_GOAL ? 20 : input.bio.length >= 100 ? 10 : 0),
   },
   {
     points: 15,
@@ -81,17 +83,31 @@ export function completeness(input: CompletenessInput): { score: number; tips: s
   return { score, tips };
 }
 
-export type MissingItem = { what: string; section: "basics" | "subjects" | "classes" | "photo" };
+export type MissingItem = {
+  field: "headline" | "subject" | "place" | "phone" | "bio";
+  what: string;
+  section: "about" | "classes" | "contact";
+};
 
-/** Minimum a profile needs before it can be sent for review, and where to add it. */
+/**
+ * Minimum a profile needs before it can be sent for review, and where to add
+ * it. The dashboard asks for the first one, so the bio (most writing) is last.
+ */
 export function missingForReview(input: CompletenessInput): MissingItem[] {
   const missing: MissingItem[] = [];
-  if (input.headline.length < 10) missing.push({ what: "a headline", section: "basics" });
-  if (input.bio.length < 300)
-    missing.push({ what: "a bio of at least 300 characters", section: "photo" });
-  if (input.subjectCount === 0) missing.push({ what: "at least one subject", section: "subjects" });
+  if (input.headline.length < 10)
+    missing.push({ field: "headline", what: "a headline", section: "about" });
+  if (input.subjectCount === 0)
+    missing.push({ field: "subject", what: "at least one subject", section: "classes" });
   if (input.locationCount === 0 && !input.teachesOnline)
-    missing.push({ what: "a town or online classes", section: "classes" });
-  if (input.phonePublic === "") missing.push({ what: "a phone number", section: "basics" });
+    missing.push({ field: "place", what: "a town or online classes", section: "classes" });
+  if (input.phonePublic === "")
+    missing.push({ field: "phone", what: "a phone number", section: "contact" });
+  if (input.bio.length < BIO_GOAL)
+    missing.push({
+      field: "bio",
+      what: `a bio of at least ${BIO_GOAL} characters`,
+      section: "about",
+    });
   return missing;
 }

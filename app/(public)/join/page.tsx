@@ -6,7 +6,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { FaqSection } from "@/components/faq-section";
 import { buttonVariants } from "@/components/ui/button";
 import { site } from "@/lib/site";
-import { GLASS_CARD, INTERACTIVE_CARD, REVEAL, revealDelay } from "@/lib/ui-classes";
+import { GLASS_CARD, REVEAL, revealDelay } from "@/lib/ui-classes";
 import { cn } from "@/lib/utils";
 
 const PATH = "/join";
@@ -18,32 +18,15 @@ export const metadata: Metadata = {
 };
 
 const BENEFITS = [
-  {
-    icon: Search,
-    title: "Found on Google",
-    text: "Your own profile page, written to show up for searches like “maths class Kandy”.",
-  },
-  {
-    icon: MapPin,
-    title: "On the tutor map",
-    text: "Parents near you see your class on the map. Your home address is never shown.",
-  },
-  {
-    icon: QrCode,
-    title: "Share kit",
-    text: "A short profile link and a QR code to print on banners, leaflets and WhatsApp status.",
-  },
-  {
-    icon: BarChart3,
-    title: "See your results",
-    text: "Profile views and Call / WhatsApp taps for the last 30 days, right in your dashboard.",
-  },
+  { icon: Search, text: "Your own page that parents can find on Google" },
+  { icon: MapPin, text: "A place on the tutor map, never your home address" },
+  { icon: QrCode, text: "A link and QR code for banners and WhatsApp" },
+  { icon: BarChart3, text: "See how many parents view, call and message you" },
 ];
 
 const STEPS = [
   "Sign up with Google or your email.",
-  "Fill in one short form: name, phone, subjects and town.",
-  "Write a bio of a few sentences. A photo, fees and timetable can come later.",
+  "Fill in one short form, then answer three questions about your classes.",
   "We check your profile, usually within a day, and it goes live.",
 ];
 
@@ -85,12 +68,6 @@ export default function JoinPage() {
               Register your interest
             </a>
           )}
-          <a
-            href="#how-it-works"
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
-          >
-            How it works
-          </a>
         </div>
         <p className="text-sm text-muted-foreground">
           {isDatabaseConfigured
@@ -99,36 +76,30 @@ export default function JoinPage() {
         </p>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2">
-        {BENEFITS.map((benefit, index) => (
-          <div
-            key={benefit.title}
-            className={cn("flex gap-3 p-4", GLASS_CARD, INTERACTIVE_CARD, REVEAL)}
-            style={revealDelay(index + 2)}
-          >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-              <benefit.icon className="size-5" aria-hidden />
-            </span>
-            <div>
-              <h2 className="font-semibold">{benefit.title}</h2>
-              <p className="text-sm text-muted-foreground">{benefit.text}</p>
-            </div>
-          </div>
-        ))}
-      </section>
-
       <section id="how-it-works" className="flex scroll-mt-20 flex-col gap-4">
         <h2 className="text-2xl font-semibold">How it works</h2>
-        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="grid gap-3 sm:grid-cols-3">
           {STEPS.map((step, index) => (
-            <li key={step} className={cn("flex flex-col gap-2 p-4", GLASS_CARD)}>
-              <span className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+            <li key={step} className={cn("flex items-center gap-3 p-4", GLASS_CARD)}>
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
                 {index + 1}
               </span>
               <p className="text-sm">{step}</p>
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className={cn("flex flex-col gap-3 p-4", GLASS_CARD)}>
+        <h2 className="font-semibold">What you get</h2>
+        <ul className="grid gap-3 text-sm sm:grid-cols-2">
+          {BENEFITS.map((benefit) => (
+            <li key={benefit.text} className="flex items-center gap-3">
+              <benefit.icon className="size-5 shrink-0 text-primary" aria-hidden />
+              {benefit.text}
+            </li>
+          ))}
+        </ul>
       </section>
 
       <FaqSection
