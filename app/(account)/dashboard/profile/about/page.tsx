@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { ActionForm } from "@/components/dashboard/action-form";
 import { BioField } from "@/components/dashboard/bio-field";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
@@ -127,22 +127,25 @@ async function AboutForms() {
           Examples: {EXAMPLE_QUESTIONS.join(" · ")}
         </p>
         <ActionForm action={saveFaqs} submitLabel="Save questions">
-          {/* Answered questions plus one empty row; the rest stay folded away. */}
-          {rows.slice(0, faqs.length + 1).map((index) => (
-            <FaqRow key={index} index={index} faq={faqs[index]} />
-          ))}
-          {rows.length > faqs.length + 1 && (
-            <details className="flex flex-col">
-              <summary className="cursor-pointer text-sm font-medium text-primary">
-                Add more questions
-              </summary>
-              <div className="flex flex-col gap-4 pt-3">
-                {rows.slice(faqs.length + 1).map((index) => (
-                  <FaqRow key={index} index={index} />
-                ))}
-              </div>
-            </details>
-          )}
+          {/* Saving closes gaps between rows, so the key redraws them with the saved values. */}
+          <Fragment key={JSON.stringify(faqs)}>
+            {/* Answered questions plus one empty row; the rest stay folded away. */}
+            {rows.slice(0, faqs.length + 1).map((index) => (
+              <FaqRow key={index} index={index} faq={faqs[index]} />
+            ))}
+            {rows.length > faqs.length + 1 && (
+              <details className="flex flex-col">
+                <summary className="cursor-pointer text-sm font-medium text-primary">
+                  Add more questions
+                </summary>
+                <div className="flex flex-col gap-4 pt-3">
+                  {rows.slice(faqs.length + 1).map((index) => (
+                    <FaqRow key={index} index={index} />
+                  ))}
+                </div>
+              </details>
+            )}
+          </Fragment>
         </ActionForm>
       </Panel>
     </>
