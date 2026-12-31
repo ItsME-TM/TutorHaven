@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  basicsSchema,
+  aboutSchema,
   classesSchema,
+  contactSchema,
   faqsSchema,
   normalizeSriLankaPhone,
   photoPathSchema,
@@ -10,12 +11,15 @@ import {
   subjectsSchema,
 } from "./tutor";
 
-const BASICS = {
+const ABOUT = {
   displayName: "Nimal Perera",
   headline: "A/L Combined Maths classes",
   slug: "nimal-perera",
   yearsExperience: "12",
   qualifications: "",
+};
+
+const CONTACT = {
   phonePublic: "077 123 4567",
   whatsapp: "",
   facebookUrl: "facebook.com/nimalmaths",
@@ -38,28 +42,33 @@ describe("normalizeSriLankaPhone", () => {
   });
 });
 
-describe("basicsSchema", () => {
+describe("aboutSchema", () => {
+  it("parses a valid form", () => {
+    expect(aboutSchema.parse(ABOUT).yearsExperience).toBe(12);
+  });
+
+  it("rejects bad and reserved slugs", () => {
+    expect(aboutSchema.safeParse({ ...ABOUT, slug: "Nimal Perera" }).success).toBe(false);
+    expect(aboutSchema.safeParse({ ...ABOUT, slug: "placeholder" }).success).toBe(false);
+  });
+});
+
+describe("contactSchema", () => {
   it("parses and normalizes a valid form", () => {
-    const result = basicsSchema.parse(BASICS);
-    expect(result.yearsExperience).toBe(12);
+    const result = contactSchema.parse(CONTACT);
     expect(result.phonePublic).toBe("0771234567");
     expect(result.whatsapp).toBeNull();
     expect(result.facebookUrl).toBe("https://facebook.com/nimalmaths");
   });
 
-  it("rejects a bad slug, phone and link", () => {
-    const result = basicsSchema.safeParse({
-      ...BASICS,
-      slug: "Nimal Perera",
+  it("rejects a bad phone and link, and needs a phone", () => {
+    const result = contactSchema.safeParse({
+      ...CONTACT,
       phonePublic: "123",
       youtubeUrl: "https://evil.example/x",
     });
-    expect(result.success).toBe(false);
-    expect(result.error?.issues).toHaveLength(3);
-  });
-
-  it("rejects reserved slugs", () => {
-    expect(basicsSchema.safeParse({ ...BASICS, slug: "placeholder" }).success).toBe(false);
+    expect(result.error?.issues).toHaveLength(2);
+    expect(contactSchema.safeParse({ ...CONTACT, phonePublic: "" }).success).toBe(false);
   });
 });
 

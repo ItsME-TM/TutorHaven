@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BIO_MAX } from "@/lib/bio";
 import { CLASS_TYPES, MEDIUMS } from "@/lib/data/types";
 import { RESERVED_SLUGS, SLUG_MAX, SLUG_MIN, SLUG_PATTERN } from "@/lib/slug";
 
@@ -62,7 +63,7 @@ const optionalInt = (min: number, max: number) =>
       return number;
     });
 
-export const basicsSchema = z.object({
+export const aboutSchema = z.object({
   displayName: trimmed(80).min(2, "Enter your name"),
   headline: trimmed(120).min(10, "Write a headline of at least 10 characters"),
   slug: z
@@ -75,12 +76,21 @@ export const basicsSchema = z.object({
     .refine((slug) => !RESERVED_SLUGS.has(slug), "That profile link is reserved. Try another."),
   yearsExperience: optionalInt(0, 70),
   qualifications: trimmed(1000),
-  phonePublic: phone,
+});
+export type AboutInput = z.infer<typeof aboutSchema>;
+
+const requiredPhone = phone.refine(
+  (value) => value !== "",
+  "Enter a phone number parents can call",
+);
+
+export const contactSchema = z.object({
+  phonePublic: requiredPhone,
   whatsapp: phone.transform((value) => (value === "" ? null : value)),
   facebookUrl: optionalUrl(/(^|\.)(facebook\.com|fb\.com)$/i, "Facebook"),
   youtubeUrl: optionalUrl(/(^|\.)(youtube\.com|youtu\.be)$/i, "YouTube"),
 });
-export type BasicsInput = z.infer<typeof basicsSchema>;
+export type ContactInput = z.infer<typeof contactSchema>;
 
 export const subjectsSchema = z.object({
   pairs: z
@@ -94,8 +104,8 @@ export const subjectsSchema = z.object({
 /** The one-page setup for new tutors: only what a parent needs to find and call them. */
 export const setupSchema = z
   .object({
-    displayName: basicsSchema.shape.displayName,
-    phonePublic: phone.refine((value) => value !== "", "Enter a phone number parents can call"),
+    displayName: aboutSchema.shape.displayName,
+    phonePublic: requiredPhone,
     phoneIsWhatsapp: z.boolean(),
     pairs: subjectsSchema.shape.pairs,
     mediums: z.array(z.enum(MEDIUMS)).min(1, "Choose at least one medium"),
@@ -143,7 +153,7 @@ export const classesSchema = z
 export type ClassesInput = z.infer<typeof classesSchema>;
 
 export const bioSchema = z.object({
-  bio: trimmed(3000).min(100, "Write at least 100 characters (300+ is best)"),
+  bio: trimmed(BIO_MAX).min(100, "Write at least 100 characters (300+ is best)"),
 });
 
 export const MAX_TUTOR_FAQS = 6;

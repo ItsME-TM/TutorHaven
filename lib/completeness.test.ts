@@ -55,16 +55,16 @@ describe("missingForReview", () => {
   it("lists what blocks review", () => {
     expect(missingForReview(EMPTY).map((item) => item.what)).toEqual([
       "a headline",
-      "a bio of at least 300 characters",
       "at least one subject",
       "a town or online classes",
       "a phone number",
+      "a bio of at least 300 characters",
     ]);
   });
 
   it("asks only for a bio after the one-page setup", () => {
     expect(missingForReview({ ...FULL, bio: "" })).toEqual([
-      { what: "a bio of at least 300 characters", section: "photo" },
+      { field: "bio", what: "a bio of at least 300 characters", section: "about" },
     ]);
   });
 

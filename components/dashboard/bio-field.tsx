@@ -1,34 +1,79 @@
 "use client";
 
 import { useState } from "react";
-import { TextArea } from "@/components/forms/fields";
+import { Field, TextArea } from "@/components/forms/fields";
+import { Button } from "@/components/ui/button";
+import { BIO_ANSWER_MAX, BIO_GOAL, BIO_MAX, BIO_QUESTIONS, composeBio } from "@/lib/bio";
 
-const GOOD_LENGTH = 300;
-
-/** Bio box with a live character count toward the 300 characters that rank well. */
+/**
+ * The bio. A tutor without one answers three short questions, which are joined
+ * into a bio; they can switch to one text box at any time. A live count shows
+ * how far they are from the 300 characters a profile needs.
+ */
 export function BioField({ defaultValue }: { defaultValue: string }) {
-  const [length, setLength] = useState(defaultValue.length);
+  const [answers, setAnswers] = useState<string[]>(() => BIO_QUESTIONS.map(() => ""));
+  const [text, setText] = useState(defaultValue);
+  const [asking, setAsking] = useState(defaultValue.trim() === "");
+  const bio = asking ? composeBio(answers) : text;
+
+  if (asking) {
+    return (
+      <div className="flex flex-col gap-4">
+        <input type="hidden" name="bio" value={bio} />
+        {BIO_QUESTIONS.map((question, index) => (
+          <Field key={question.label} label={question.label} hint={question.hint}>
+            <TextArea
+              rows={3}
+              className="min-h-20"
+              maxLength={BIO_ANSWER_MAX}
+              value={answers[index]}
+              onChange={(event) =>
+                setAnswers(answers.map((old, at) => (at === index ? event.target.value : old)))
+              }
+            />
+          </Field>
+        ))}
+        <BioCount length={bio.length} />
+        <Button
+          type="button"
+          variant="link"
+          className="h-auto w-fit p-0"
+          onClick={() => {
+            setText(bio);
+            setAsking(false);
+          }}
+        >
+          {bio === "" ? "Write it in one box instead" : "See and edit it as one text"}
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className="font-medium">About you and your classes</span>
+    <Field
+      label="About you and your classes"
+      hint="Any language is fine. Do not promise guaranteed results or share exam papers."
+    >
       <TextArea
         name="bio"
         rows={10}
-        maxLength={3000}
-        defaultValue={defaultValue}
-        onChange={(event) => setLength(event.target.value.length)}
+        maxLength={BIO_MAX}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
         required
       />
-      <span
-        className={length >= GOOD_LENGTH ? "text-xs text-primary" : "text-xs text-muted-foreground"}
-      >
-        {length} characters
-        {length < GOOD_LENGTH ? ` · ${GOOD_LENGTH - length} more for a strong profile` : " · great"}
-      </span>
-      <span className="text-xs text-muted-foreground">
-        Say what you teach, your results, how your classes run and who they suit. Any language is
-        fine. Do not promise guaranteed results or share exam papers.
-      </span>
-    </label>
+      <BioCount length={text.trim().length} />
+    </Field>
+  );
+}
+
+function BioCount({ length }: { length: number }) {
+  const enough = length >= BIO_GOAL;
+  return (
+    <span className={enough ? "text-xs text-primary" : "text-xs text-muted-foreground"}>
+      {enough
+        ? `${length} characters · long enough`
+        : `${length} of ${BIO_GOAL} characters · ${BIO_GOAL - length} to go`}
+    </span>
   );
 }

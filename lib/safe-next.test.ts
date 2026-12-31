@@ -3,7 +3,7 @@ import { safeNextPath } from "./safe-next";
 
 describe("safeNextPath", () => {
   it("keeps same-site paths", () => {
-    expect(safeNextPath("/dashboard/profile/basics")).toBe("/dashboard/profile/basics");
+    expect(safeNextPath("/dashboard/profile/about")).toBe("/dashboard/profile/about");
   });
 
   it("falls back for other sites and empty values", () => {

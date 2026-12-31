@@ -63,7 +63,7 @@ test("guides, fees and crawl files are served", async ({ page, request }) => {
 });
 
 test("FAQ editor and search demand report never crash without a session", async ({ page }) => {
-  for (const path of ["/dashboard/profile/faqs", "/admin/search-demand"]) {
+  for (const path of ["/dashboard/profile/about", "/admin/search-demand"]) {
     const response = await page.goto(path);
     expect(response?.status()).toBeLessThan(500);
   }

@@ -28,6 +28,19 @@ const FILTER_QUERY_KEYS = ["level", "medium", "type", "sort", "online"];
 const nextConfig: NextConfig = {
   cacheComponents: true,
   poweredByHeader: false,
+  // The five edit profile pages became three; old bookmarks and emails still work.
+  async redirects() {
+    return [
+      ["basics", "about"],
+      ["photo", "about"],
+      ["faqs", "about#questions"],
+      ["subjects", "classes"],
+    ].map(([from, to]) => ({
+      source: `/dashboard/profile/${from}`,
+      destination: `/dashboard/profile/${to}`,
+      permanent: false,
+    }));
+  },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

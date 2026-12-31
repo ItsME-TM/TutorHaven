@@ -21,12 +21,15 @@ import { VerifiedBadge } from "@/components/verified-badge";
 import { ratingSummary } from "@/lib/reviews";
 import { ActionForm } from "@/components/dashboard/action-form";
 import { DashboardHeader, Panel } from "@/components/dashboard/dashboard-shell";
+import { BioField } from "@/components/dashboard/bio-field";
 import { EDIT_SECTIONS, editSectionPath } from "@/components/dashboard/edit-tabs";
 import { FormMessage, NotConnected } from "@/components/forms/fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
-import { whatsappShareHref } from "@/lib/format";
+import { BIO_GOAL } from "@/lib/bio";
+import type { MissingItem } from "@/lib/completeness";
+import { formatList, whatsappShareHref } from "@/lib/format";
 import { canUse } from "@/lib/plans";
 import { absoluteUrl, tutorPath, tutorQrPath, tutorReviewPath, tutorSharePath } from "@/lib/routes";
 import { site } from "@/lib/site";
@@ -34,7 +37,7 @@ import { isBackendConfigured } from "@/lib/db/env";
 import { getOwnTutor, tutorProgress } from "@/lib/tutor-account";
 import { parseTutorFaqs } from "@/lib/data/db-source";
 import { cn } from "@/lib/utils";
-import { submitForReview, withdrawFromReview } from "./actions";
+import { saveBio, submitForReview, withdrawFromReview } from "./actions";
 
 export const metadata: Metadata = { title: "Tutor dashboard" };
 
@@ -109,6 +112,8 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
   const progress = tutorProgress(tutor);
   const status = STATUS[row.status] ?? STATUS.draft;
   const isLive = row.status === "live";
+  // Until the first publish there are no visitors, so only the next step is shown.
+  const wasLive = Boolean(row.published_at);
   const profileUrl = absoluteUrl(tutorPath(row.slug));
   const [stats, counts, reviewRows] = await Promise.all([
     db.one<{ views: number; calls: number; whatsapps: number; enquiries: number }>(
@@ -133,12 +138,11 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
 
   return (
     <>
-      {params.saved && <FormMessage tone="success">Saved.</FormMessage>}
       {params.created && row.status === "draft" && (
         <FormMessage tone="success">
           Your profile is saved.{" "}
           {progress.missing.length > 0
-            ? "Add what is listed below, then send it for review to go live."
+            ? "Finish the step below, then send it for review."
             : "Send it for review to go live."}
         </FormMessage>
       )}
@@ -149,8 +153,8 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
       )}
       {isAdmin && <AdminLink />}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Status">
+      <div className={cn("grid gap-4", wasLive ? "lg:grid-cols-2" : "max-w-2xl")}>
+        <Panel title={wasLive ? "Status" : undefined}>
           <div className="flex items-center gap-2">
             <span className={cn("rounded-full px-3 py-1 text-sm font-medium", status.className)}>
               {status.label}
@@ -164,28 +168,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
             <FormMessage>{row.reject_reason}</FormMessage>
           )}
           {["draft", "rejected"].includes(row.status) && (
-            <>
-              {progress.missing.length > 0 ? (
-                <>
-                  <p className="text-sm font-medium">Still needed before you go live:</p>
-                  <ul className="flex flex-col gap-2">
-                    {progress.missing.map((item) => (
-                      <li key={item.what}>
-                        <Link
-                          href={editSectionPath(item.section)}
-                          className={cn(buttonVariants({ size: "lg" }), "h-11 w-full sm:w-fit")}
-                        >
-                          <Pencil aria-hidden />
-                          Add {item.what}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <ActionForm action={submitForReview} submitLabel="Send for review" />
-              )}
-            </>
+            <NextStep missing={progress.missing} bio={row.bio} />
           )}
           {row.status === "pending" && (
             <form action={withdrawFromReview}>
@@ -201,38 +184,36 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
           )}
         </Panel>
 
-        <Panel title={`Profile strength: ${progress.score}%`}>
-          <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <div
-              className="h-full rounded-full bg-primary"
-              style={{ width: `${progress.score}%` }}
-            />
+        {wasLive ? (
+          <Panel title={`Profile strength: ${progress.score}%`}>
+            <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{ width: `${progress.score}%` }}
+              />
+            </div>
+            {progress.tips.length > 0 ? (
+              <ul className="list-disc pl-5 text-sm text-muted-foreground">
+                {progress.tips.slice(0, 4).map((tip) => (
+                  <li key={tip}>{tip}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">Your profile is complete. Nice work.</p>
+            )}
+            <EditLinks />
+          </Panel>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">
+              You can add a photo, fees and a timetable any time.
+            </p>
+            <EditLinks />
           </div>
-          {progress.tips.length > 0 ? (
-            <ul className="list-disc pl-5 text-sm text-muted-foreground">
-              {progress.tips.slice(0, 4).map((tip) => (
-                <li key={tip}>{tip}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">Your profile is complete. Nice work.</p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {EDIT_SECTIONS.map((section) => (
-              <Link
-                key={section.slug}
-                href={editSectionPath(section.slug)}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <Pencil aria-hidden />
-                {section.label}
-              </Link>
-            ))}
-          </div>
-        </Panel>
+        )}
       </div>
 
-      {canUse(row, "stats") && (
+      {wasLive && canUse(row, "stats") && (
         <Panel title="Last 30 days">
           <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
             <Stat icon={<Eye aria-hidden />} label="Profile views" value={stats?.views ?? 0} />
@@ -253,86 +234,91 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
         </Panel>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Messages">
-          <p className="text-sm text-muted-foreground">
-            {newMessageCount === 0
-              ? "No new messages from parents."
-              : `${newMessageCount} new ${newMessageCount === 1 ? "message" : "messages"} from parents.`}
-          </p>
-          <Link
-            href="/dashboard/enquiries"
-            className={cn(
-              buttonVariants({ variant: newMessageCount > 0 ? "default" : "outline", size: "sm" }),
-              "w-fit",
-            )}
-          >
-            <Inbox aria-hidden />
-            Open inbox
-          </Link>
-        </Panel>
-
-        <Panel title="Reviews">
-          {rating ? (
-            <StarRating summary={rating} className="text-sm" />
-          ) : (
+      {wasLive && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Panel title="Messages">
             <p className="text-sm text-muted-foreground">
-              No reviews yet. Ask past students and parents to write one.
+              {newMessageCount === 0
+                ? "No new messages from parents."
+                : `${newMessageCount} new ${newMessageCount === 1 ? "message" : "messages"} from parents.`}
             </p>
-          )}
-          {isLive && (
-            <a
-              href={whatsappShareHref(
-                `Please review my classes on ${site.name}: ${absoluteUrl(tutorReviewPath(row.slug))}`,
+            <Link
+              href="/dashboard/enquiries"
+              className={cn(
+                buttonVariants({
+                  variant: newMessageCount > 0 ? "default" : "outline",
+                  size: "sm",
+                }),
+                "w-fit",
               )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
             >
-              <Star aria-hidden />
-              Ask for reviews on WhatsApp
-            </a>
-          )}
-        </Panel>
+              <Inbox aria-hidden />
+              Open inbox
+            </Link>
+          </Panel>
 
-        <Panel title="Questions parents ask">
-          <p className="text-sm text-muted-foreground">
-            {parseTutorFaqs(row.faqs).length === 0
-              ? "Answer common questions in your own words. They show on your profile and can appear in Google."
-              : `${parseTutorFaqs(row.faqs).length} questions answered on your profile.`}
-          </p>
-          <Link
-            href="/dashboard/profile/faqs"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
-          >
-            <CircleHelp aria-hidden />
-            Edit questions
-          </Link>
-        </Panel>
-
-        {canUse(row, "verified_badge") && (
-          <Panel title="Verified badge">
-            {row.verified_at ? (
-              <VerifiedBadge className="w-fit" />
+          <Panel title="Reviews">
+            {rating ? (
+              <StarRating summary={rating} className="text-sm" />
             ) : (
               <p className="text-sm text-muted-foreground">
-                {pendingVerificationCount > 0
-                  ? "Your document is waiting for review."
-                  : "Upload a certificate to show parents your qualification was checked."}
+                No reviews yet. Ask past students and parents to write one.
               </p>
             )}
-            {!row.verified_at && (
-              <Link
-                href="/dashboard/verification"
+            {isLive && (
+              <a
+                href={whatsappShareHref(
+                  `Please review my classes on ${site.name}: ${absoluteUrl(tutorReviewPath(row.slug))}`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
               >
-                <BadgeCheck aria-hidden />
-                {pendingVerificationCount > 0 ? "See status" : "Get verified"}
-              </Link>
+                <Star aria-hidden />
+                Ask for reviews on WhatsApp
+              </a>
             )}
           </Panel>
-        )}
-      </div>
+
+          <Panel title="Questions parents ask">
+            <p className="text-sm text-muted-foreground">
+              {parseTutorFaqs(row.faqs).length === 0
+                ? "Answer common questions in your own words. They show on your profile and can appear in Google."
+                : `${parseTutorFaqs(row.faqs).length} questions answered on your profile.`}
+            </p>
+            <Link
+              href="/dashboard/profile/about#questions"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+            >
+              <CircleHelp aria-hidden />
+              Edit questions
+            </Link>
+          </Panel>
+
+          {canUse(row, "verified_badge") && (
+            <Panel title="Verified badge">
+              {row.verified_at ? (
+                <VerifiedBadge className="w-fit" />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {pendingVerificationCount > 0
+                    ? "Your document is waiting for review."
+                    : "Upload a certificate to show parents your qualification was checked."}
+                </p>
+              )}
+              {!row.verified_at && (
+                <Link
+                  href="/dashboard/verification"
+                  className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+                >
+                  <BadgeCheck aria-hidden />
+                  {pendingVerificationCount > 0 ? "See status" : "Get verified"}
+                </Link>
+              )}
+            </Panel>
+          )}
+        </div>
+      )}
 
       {isLive && canUse(row, "share_kit") && (
         <Panel title="Share kit">
@@ -378,6 +364,71 @@ async function Overview({ searchParams }: Pick<PageProps<"/dashboard">, "searchP
         .
       </p>
     </>
+  );
+}
+
+/** The one thing a draft needs now: the first missing item, or sending it for review. */
+function NextStep({ missing, bio }: { missing: MissingItem[]; bio: string }) {
+  const [next, ...later] = missing;
+  if (!next) {
+    return (
+      <>
+        <h2 className="text-lg font-semibold">Ready to go live</h2>
+        <ActionForm action={submitForReview} submitLabel="Send for review" />
+      </>
+    );
+  }
+  if (next.field === "bio") {
+    return (
+      <>
+        <h2 className="text-lg font-semibold">
+          {bio === "" ? "Next: tell parents about your classes" : "Next: write a little more"}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {bio === ""
+            ? "Answer three short questions and we join them into your bio. Any language is fine."
+            : `Your bio needs ${BIO_GOAL} characters so parents and Google have enough to read.`}
+        </p>
+        <ActionForm action={saveBio} submitLabel="Save my bio">
+          {/* The key swaps the three questions for the text box after the first save. */}
+          <BioField key={bio === "" ? "empty" : "written"} defaultValue={bio} />
+        </ActionForm>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2 className="text-lg font-semibold">Next: add {next.what}</h2>
+      <Link
+        href={editSectionPath(next.section)}
+        className={cn(buttonVariants({ size: "lg" }), "h-11 w-full sm:w-fit sm:px-6")}
+      >
+        <Pencil aria-hidden />
+        Add {next.what}
+      </Link>
+      {later.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          After that: {formatList(later.map((item) => item.what))}.
+        </p>
+      )}
+    </>
+  );
+}
+
+function EditLinks() {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {EDIT_SECTIONS.map((section) => (
+        <Link
+          key={section.slug}
+          href={editSectionPath(section.slug)}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          <Pencil aria-hidden />
+          {section.label}
+        </Link>
+      ))}
+    </div>
   );
 }
 

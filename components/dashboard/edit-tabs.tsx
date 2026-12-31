@@ -3,11 +3,9 @@ import { cn } from "@/lib/utils";
 
 /** The edit profile pages. Tutors can open them in any order. */
 export const EDIT_SECTIONS = [
-  { slug: "basics", label: "Basics" },
-  { slug: "subjects", label: "Subjects" },
+  { slug: "about", label: "About you" },
   { slug: "classes", label: "Classes & fees" },
-  { slug: "photo", label: "Photo & bio" },
-  { slug: "faqs", label: "Questions" },
+  { slug: "contact", label: "Contact & links" },
 ] as const;
 
 export type EditSection = (typeof EDIT_SECTIONS)[number]["slug"];
